@@ -1,0 +1,1 @@
+<resources><string-array name="xposed_scope"><item>android</item><item>com.android.systemui</item><item>com.miui.miwallpaper</item><item>com.android.settings</item><item>io.maga.hyperos</item></string-array></resources>

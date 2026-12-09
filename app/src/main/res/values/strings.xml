@@ -1,0 +1,12 @@
+<resources>
+    <string name="app_name">MAGA</string>
+    <string name="tile_label">小白条模式</string>
+    <string name="detector_label">小白条优化 · 底部栏检测</string>
+    <string name="xposed_description">MAGA (Make Android Great Again) · 桌面分页模糊 / 小白条优化 / 通知优先级修复</string>
+    <color name="icon_bg">#28498B</color>
+    <style name="Theme.HyperBarOpt" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowActionModeOverlay">true</item>
+        <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
+        <item name="android:windowLightNavigationBar">?attr/isLightTheme</item>
+    </style>
+</resources>

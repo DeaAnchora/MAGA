@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="menu_about" type="id" />
+    <item name="about_scroll" type="id" />
+    <string name="about_title">关于 MAGA</string>
+    <string name="about_back">返回</string>
+    <string name="about_app_name">MAGA · Make Android Great Again</string>
+    <string name="about_version">版本 v%1$s (%2$d)</string>
+    <string name="about_description">壁纸逐页模糊与解锁渐入；按应用优化手势小白条；恢复分区内置顶和通知渠道四档重要程度。</string>
+    <string name="about_github">GitHub</string>
+    <string name="about_github_profile_name" translatable="false">DeaAnchora</string>
+    <string name="about_github_repo">仓库地址</string>
+    <string name="about_license">开源协议</string>
+    <string name="about_license_value">MIT License</string>
+    <string name="about_open_repo">打开 GitHub 仓库</string>
+    <string name="about_copy_repo">复制仓库链接</string>
+    <string name="about_copied_repo">已复制 GitHub 仓库链接</string>
+    <string name="about_no_browser_repo">没有可用的浏览器，已复制 GitHub 仓库链接</string>
+    <string name="about_no_browser_profile">没有可用的浏览器，已复制 DeaAnchora 的 GitHub 主页链接</string>
+</resources>
