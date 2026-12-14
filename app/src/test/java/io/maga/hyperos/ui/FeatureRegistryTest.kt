@@ -8,7 +8,7 @@ class FeatureRegistryTest {
     private val defaults = FeatureRegistry.features
 
     @Test fun registersOnlyRealModulesWithIconsAndScopes() {
-        assertEquals(listOf("wallpaper_blur", "hyper_bar", "notif_priority"), defaults.map { it.id })
+        assertEquals(listOf("wallpaper_blur", "tablet_home", "hyper_bar", "notif_priority"), defaults.map { it.id })
         assertTrue(defaults.all { it.iconRes != 0 && it.scopes.isNotEmpty() })
     }
 
@@ -16,7 +16,7 @@ class FeatureRegistryTest {
         val extra = defaults.first().copy(id = "another_wallpaper")
         val result = FeatureRegistry.filterAndGroup(defaults.reversed() + extra, "   ")
         assertEquals(FeatureCategory.entries.toList(), result.map { it.category })
-        assertEquals(listOf("wallpaper_blur", "another_wallpaper"), result.first().features.map { it.id })
+        assertEquals(listOf("tablet_home", "wallpaper_blur", "another_wallpaper"), result.first().features.map { it.id })
     }
 
     @Test fun matchesTitleSubtitleAndCategory() {

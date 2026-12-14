@@ -82,4 +82,34 @@ class RecoveryPolicyTest {
         assertFalse(shouldAcceptReloadedPrefs(true, false))
         assertTrue(shouldAcceptReloadedPrefs(true, true))
     }
+
+    @Test fun `only cold draw requests on a warm desktop are promoted`() {
+        assertFalse(shouldPromoteKeepEgl(false, false))
+        assertTrue(shouldPromoteKeepEgl(false, true))
+        assertFalse(shouldPromoteKeepEgl(true, false))
+        assertFalse(shouldPromoteKeepEgl(true, true))
+    }
+
+    @Test fun `only known cleanup tasks are suppressed while warm`() {
+        assertFalse(shouldSuppressIdleTask(false, false, true))
+        assertTrue(shouldSuppressIdleTask(true, false, true))
+        assertTrue(shouldSuppressIdleTask(false, true, true))
+        assertTrue(shouldSuppressIdleTask(true, true, true))
+    }
+
+    @Test fun `sleep allows EGL teardown while retaining the desktop bitmap`() {
+        assertFalse(shouldSuppressIdleTask(true, false, shouldKeepEglWarm = false, shouldKeepBitmapCacheWarm = true))
+        assertTrue(shouldSuppressIdleTask(false, true, shouldKeepEglWarm = false, shouldKeepBitmapCacheWarm = true))
+    }
+
+    @Test fun `disabled or destroyed engines allow both cleanup tasks`() {
+        assertFalse(shouldSuppressIdleTask(true, false, false, false))
+        assertFalse(shouldSuppressIdleTask(false, true, false, false))
+    }
+
+    @Test fun `bitmap retention defaults to EGL retention when cold`() {
+        for (idle in listOf(false, true)) for (release in listOf(false, true)) {
+            assertFalse(shouldSuppressIdleTask(idle, release, false))
+        }
+    }
 }

@@ -45,14 +45,18 @@ public final class ConfigModel {
     }
 
     public final int schemaVersion;
+    public final boolean tabletHomeBigSingleIcon, tabletHomeFolderFreeResize, tabletHomeHideBigIconTitle;
     public final boolean enabled, autoEnabled, imeRestore;
     public final Mode fallbackModeWithoutA11y;
     public final Map<String, Mode> manualModes;
     public final Map<String, AutoCacheEntry> autoCache;
 
-    private ConfigModel(int schemaVersion, boolean enabled, boolean autoEnabled, Mode fallback, boolean imeRestore,
+    private ConfigModel(boolean big, boolean resize, boolean hideTitle, int schemaVersion, boolean enabled, boolean autoEnabled, Mode fallback, boolean imeRestore,
                         Map<String, Mode> manual, Map<String, AutoCacheEntry> cache) {
         this.schemaVersion = schemaVersion;
+        tabletHomeBigSingleIcon = big;
+        tabletHomeFolderFreeResize = resize;
+        tabletHomeHideBigIconTitle = hideTitle;
         this.enabled = enabled;
         this.autoEnabled = autoEnabled;
         this.imeRestore = imeRestore;
@@ -64,35 +68,40 @@ public final class ConfigModel {
     }
 
     public static ConfigModel defaults() {
-        return new ConfigModel(SCHEMA_VERSION, true, true, Mode.NORMAL, true, Collections.emptyMap(), Collections.emptyMap());
+        return new ConfigModel(false, false, false, SCHEMA_VERSION, true, true, Mode.NORMAL, true, Collections.emptyMap(), Collections.emptyMap());
     }
 
     public Mode configuredMode(String pkg) { return manualModes.getOrDefault(pkg, Mode.AUTO); }
+    public ConfigModel tabletHome(boolean big, boolean resize, boolean hideTitle) {
+        return new ConfigModel(big, resize, hideTitle, schemaVersion, enabled, autoEnabled,
+                fallbackModeWithoutA11y, imeRestore, manualModes, autoCache);
+    }
+
     public ConfigModel controls(boolean enabled, boolean autoEnabled, Mode fallback, boolean imeRestore) {
-        return new ConfigModel(schemaVersion, enabled, autoEnabled, fallback, imeRestore, manualModes, autoCache);
+        return new ConfigModel(tabletHomeBigSingleIcon, tabletHomeFolderFreeResize, tabletHomeHideBigIconTitle, schemaVersion, enabled, autoEnabled, fallback, imeRestore, manualModes, autoCache);
     }
     public ConfigModel withMode(String pkg, Mode mode) {
         Map<String, Mode> next = new LinkedHashMap<>(manualModes);
         if (mode == Mode.AUTO) next.remove(pkg); else next.put(pkg, mode);
-        return new ConfigModel(schemaVersion, enabled, autoEnabled, fallbackModeWithoutA11y, imeRestore, next, autoCache);
+        return new ConfigModel(tabletHomeBigSingleIcon, tabletHomeFolderFreeResize, tabletHomeHideBigIconTitle, schemaVersion, enabled, autoEnabled, fallbackModeWithoutA11y, imeRestore, next, autoCache);
     }
     public ConfigModel withCache(String pkg, AutoCacheEntry entry) {
         Map<String, AutoCacheEntry> next = new LinkedHashMap<>(autoCache);
         next.put(pkg, entry);
-        return new ConfigModel(schemaVersion, enabled, autoEnabled, fallbackModeWithoutA11y, imeRestore, manualModes, next);
+        return new ConfigModel(tabletHomeBigSingleIcon, tabletHomeFolderFreeResize, tabletHomeHideBigIconTitle, schemaVersion, enabled, autoEnabled, fallbackModeWithoutA11y, imeRestore, manualModes, next);
     }
     public ConfigModel withoutCache(String pkg) {
         if (!autoCache.containsKey(pkg)) return this;
         Map<String, AutoCacheEntry> next = new LinkedHashMap<>(autoCache);
         next.remove(pkg);
-        return new ConfigModel(schemaVersion, enabled, autoEnabled, fallbackModeWithoutA11y, imeRestore, manualModes, next);
+        return new ConfigModel(tabletHomeBigSingleIcon, tabletHomeFolderFreeResize, tabletHomeHideBigIconTitle, schemaVersion, enabled, autoEnabled, fallbackModeWithoutA11y, imeRestore, manualModes, next);
     }
     public ConfigModel clearCache() {
-        return new ConfigModel(schemaVersion, enabled, autoEnabled, fallbackModeWithoutA11y, imeRestore, manualModes, Collections.emptyMap());
+        return new ConfigModel(tabletHomeBigSingleIcon, tabletHomeFolderFreeResize, tabletHomeHideBigIconTitle, schemaVersion, enabled, autoEnabled, fallbackModeWithoutA11y, imeRestore, manualModes, Collections.emptyMap());
     }
 
     ConfigModel withAppData(Map<String, Mode> manual, Map<String, AutoCacheEntry> cache) {
-        return new ConfigModel(schemaVersion, enabled, autoEnabled, fallbackModeWithoutA11y, imeRestore, manual, cache);
+        return new ConfigModel(tabletHomeBigSingleIcon, tabletHomeFolderFreeResize, tabletHomeHideBigIconTitle, schemaVersion, enabled, autoEnabled, fallbackModeWithoutA11y, imeRestore, manual, cache);
     }
 
     static boolean needsSchemaMigration(String input) {
@@ -131,7 +140,9 @@ public final class ConfigModel {
         int parsedSchema = json.optInt("schemaVersion", 1);
         Mode fallback = parsedSchema < SCHEMA_VERSION ? Mode.NORMAL
                 : Mode.parse(json.optString("fallbackModeWithoutA11y"), Mode.NORMAL);
-        return new ConfigModel(Math.max(parsedSchema, SCHEMA_VERSION), json.optBoolean("enabled", true),
+        return new ConfigModel(Boolean.TRUE.equals(json.opt("tabletHomeBigSingleIcon")),
+                Boolean.TRUE.equals(json.opt("tabletHomeFolderFreeResize")),
+                Boolean.TRUE.equals(json.opt("tabletHomeHideBigIconTitle")), Math.max(parsedSchema, SCHEMA_VERSION), json.optBoolean("enabled", true),
                 json.optBoolean("autoEnabled", true), fallback, json.optBoolean("imeRestore", true), manual, cache);
     }
 
@@ -158,6 +169,9 @@ public final class ConfigModel {
         }
         return new JSONObject().put("schemaVersion", schemaVersion).put("enabled", enabled).put("autoEnabled", autoEnabled)
                 .put("fallbackModeWithoutA11y", fallbackModeWithoutA11y.name()).put("imeRestore", imeRestore)
+                .put("tabletHomeBigSingleIcon", tabletHomeBigSingleIcon)
+                .put("tabletHomeFolderFreeResize", tabletHomeFolderFreeResize)
+                .put("tabletHomeHideBigIconTitle", tabletHomeHideBigIconTitle)
                 .put("manualModes", m).put("autoCache", a);
     }
 }

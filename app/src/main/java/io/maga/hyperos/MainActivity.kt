@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tools: ToolsPage
     private lateinit var hyperBar: HyperBarPanel
     private lateinit var backup: BackupActions
+    private var tablet: io.maga.hyperos.home.TabletHomePanel? = null
     private var wallpaper: WallpaperPanel? = null
     private var notifications: NotificationPanel? = null
     private val about by lazy { AboutPage(this, ui).build() }
@@ -137,6 +138,7 @@ class MainActivity : AppCompatActivity() {
             body.addView(page, FrameLayout.LayoutParams(-1, -1))
         } else {
             val page = when (current.id) {
+                FeatureRegistry.TABLET_HOME -> (tablet ?: io.maga.hyperos.home.TabletHomePanel(this, ui).also { tablet = it }).view
                 FeatureRegistry.WALLPAPER_BLUR -> (wallpaper ?: WallpaperPanel(this).also { it.build(); wallpaper = it }).view
                 FeatureRegistry.HYPER_BAR -> hyperBar.view
                 FeatureRegistry.NOTIF_PRIORITY -> (notifications ?: NotificationPanel(this, ui).also { notifications = it }).view
@@ -163,6 +165,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun resumeDetail() {
         when (detail?.id) {
+            FeatureRegistry.TABLET_HOME -> tablet?.resume()
             FeatureRegistry.WALLPAPER_BLUR -> wallpaper?.onResume()
             FeatureRegistry.NOTIF_PRIORITY -> notifications?.resume()
         }
@@ -170,6 +173,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun pauseDetail() {
         when (detail?.id) {
+            FeatureRegistry.TABLET_HOME -> tablet?.pause()
             FeatureRegistry.WALLPAPER_BLUR -> wallpaper?.onPause()
             FeatureRegistry.NOTIF_PRIORITY -> notifications?.pause()
         }
@@ -225,6 +229,7 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         backup.destroy()
         hyperBar.destroy()
+        tablet?.destroy()
         wallpaper?.onDestroy()
         super.onDestroy()
     }

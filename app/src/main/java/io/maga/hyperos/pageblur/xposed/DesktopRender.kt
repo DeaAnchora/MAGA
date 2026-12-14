@@ -6,10 +6,13 @@ import android.service.wallpaper.WallpaperService
 import android.util.Log
 import android.view.Choreographer
 import io.maga.hyperos.pageblur.Config
+import io.maga.hyperos.pageblur.PageOffsetTracker
 import io.maga.hyperos.pageblur.RenderTarget
 import io.maga.hyperos.pageblur.TAG
 import io.maga.hyperos.pageblur.UNLOCK_FADE_DURATION_MS
 import io.maga.hyperos.pageblur.blendUnlockTarget
+import io.maga.hyperos.pageblur.unlockElapsedMs
+import io.maga.hyperos.pageblur.unlockExpiresAtMs
 import io.maga.hyperos.pageblur.renderTarget
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
@@ -49,7 +52,6 @@ internal class DesktopRender(
     @Volatile private var lastDebugAt = 0L
 
     companion object {
-        private const val UNLOCK_EXPIRY_MS = 1500L
         private val CLEAR = RenderTarget(0f, 1f)
         val internalWrite = ThreadLocal<Boolean>()
         val frame = ThreadLocal<Frame>()
@@ -57,14 +59,14 @@ internal class DesktopRender(
 
     private inner class UnlockFade(val from: RenderTarget, val armedAt: Long) {
         val durationMs = UNLOCK_FADE_DURATION_MS
-        var startedAt = 0L
+        var firstFrameAt = 0L // Guarded by unlockLock.
         var choreographer: Choreographer? = null
         val expiry = Runnable { expire() }
 
         private fun expire() {
             val expired = synchronized(unlockLock) {
                 if (unlockFade !== this) return@synchronized false
-                val expiresAt = (if (startedAt == 0L) armedAt else startedAt) + UNLOCK_EXPIRY_MS
+                val expiresAt = unlockExpiresAtMs(armedAt, firstFrameAt)
                 if (SystemClock.uptimeMillis() < expiresAt) {
                     main.postAtTime(expiry, expiresAt)
                     false
@@ -112,9 +114,41 @@ internal class DesktopRender(
         fun native() = RenderTarget(nativeRadius, nativeShadow)
     }
 
-    fun notePage(value: Float, pages: Int? = null) {
-        if (value.isFinite()) page = value
-        if (pages != null && pages in 1..20) detectedPages = pages
+    private val offsetLock = Any()
+    private val tracker = PageOffsetTracker()
+    private var settleSeq = 0L
+    private var settleRunnable: Runnable? = null
+
+    private fun cancelSettleLocked() {
+        settleSeq++ // Also invalidate a callback already dequeued on main.
+        settleRunnable?.let { main.removeCallbacks(it) }
+        settleRunnable = null
+    }
+
+    fun onOffsetsChanged(x: Float, step: Float) {
+        synchronized(offsetLock) {
+            if (!alive) return
+            val update = tracker.onOffset(x, step)
+            page = update.page
+            detectedPages = update.detectedPages
+            cancelSettleLocked()
+            val candidate = update.settleCandidateX ?: return
+            val seq = settleSeq
+            val task = Runnable {
+                val changed = synchronized(offsetLock) {
+                    if (seq != settleSeq) return@Runnable
+                    settleRunnable = null
+                    if (!alive || !owner.isVisible || lockClearing || locked()) return@Runnable
+                    val promoted = tracker.onSettled(candidate)
+                    page = tracker.page
+                    detectedPages = tracker.detectedPages
+                    promoted
+                }
+                if (changed) request()
+            }
+            settleRunnable = task
+            main.postDelayed(task, 350L)
+        }
     }
 
     fun invalidateFrame() { pass?.lastFrame = null }
@@ -126,6 +160,9 @@ internal class DesktopRender(
         alive && config().enabled && (unlockFade != null || owner.isVisible) &&
             !lockClearing && !locked() && surfaceReady()
 
+    fun shouldKeepBitmapCacheWarm(): Boolean =
+        alive && config().enabled && surfaceReady()
+
     fun scheduleIdleRelease(delayMs: Long = 1000L) {
         if (!alive) return
         val r = abi.idleTeardownOf(impl) ?: return
@@ -134,6 +171,7 @@ internal class DesktopRender(
     }
 
     fun flushForLock() {
+        synchronized(offsetLock) { cancelSettleLocked() }
         synchronized(unlockLock) {
             lockClearing = true
             cancelUnlockFadeLocked()
@@ -161,19 +199,22 @@ internal class DesktopRender(
     fun resumeFromLock(animate: Boolean = true) {
         synchronized(unlockLock) {
             if (!alive || locked()) return
+            var resetRefresh = lockClearing
             lockClearing = false
             if (unlockFade == null) {
                 if (animate && needsUnlockFade && config().enabled) {
                     val fade = UnlockFade(pass?.lastFrame ?: CLEAR, SystemClock.uptimeMillis())
                     unlockFade = fade
+                    resetRefresh = true
                     // Bound the lifetime even if the native engine declines every redraw.
-                    main.postAtTime(fade.expiry, fade.armedAt + UNLOCK_EXPIRY_MS)
+                    main.postAtTime(fade.expiry, unlockExpiresAtMs(fade.armedAt, 0L))
                 }
                 needsUnlockFade = false
                 invalidateFrame()
             }
+            if (resetRefresh) pendingRefresh.set(false)
         }
-        request()
+        request(allowHidden = true)
     }
 
     fun cancelUnlockFade() = synchronized(unlockLock) { cancelUnlockFadeLocked() }
@@ -201,6 +242,7 @@ internal class DesktopRender(
     fun surface(available: Boolean) {
         hasSurface = available
         if (!available) {
+            synchronized(offsetLock) { cancelSettleLocked() }
             cancelUnlockFade()
             pass = null
             pendingRefresh.set(false)
@@ -223,7 +265,16 @@ internal class DesktopRender(
 
     @Synchronized fun syncOffsets(span: Boolean, force: Boolean = false) {
         if (!alive || abi.implOf(owner) !== impl) return
-        if (!span && page != null) { page = null; request() }
+        if (!span) {
+            val hadPage = synchronized(offsetLock) {
+                cancelSettleLocked()
+                tracker.clearPage()
+                val previous = page
+                page = null
+                previous != null
+            }
+            if (hadPage) request()
+        }
         val want = span && config().enabled
         if (!force && want == optedInOffsets) return
         owner.setOffsetNotificationsEnabled(want || !abi.nativeSuppressesOffsets())
@@ -270,15 +321,13 @@ internal class DesktopRender(
             val fade = unlockFade ?: return@synchronized base
             val now = SystemClock.uptimeMillis()
             val bothClear = base.radius < 1f && fade.from.radius < 1f
-            val expiredBeforeStart = fade.startedAt == 0L && now - fade.armedAt >= UNLOCK_EXPIRY_MS
-            if (bothClear || expiredBeforeStart) {
-                cancelUnlockFadeLocked()
-                return@synchronized base
+            val isFirstVisible = !bothClear && fade.firstFrameAt == 0L && owner.isVisible
+            if (isFirstVisible) fade.firstFrameAt = now
+            val elapsed = unlockElapsedMs(fade.armedAt, fade.firstFrameAt, now)
+            if (isFirstVisible && cfg.debug) {
+                Log.d(TAG, "Unlock fade start: waitMs=${(now - fade.armedAt).coerceAtLeast(0L)} elapsedMs=$elapsed")
             }
-            // Only a real renderer frame can start the clock, after native EGL setup.
-            if (fade.startedAt == 0L) fade.startedAt = now
-            val elapsed = (now - fade.startedAt).coerceAtLeast(0L)
-            if (elapsed >= fade.durationMs) {
+            if (bothClear || elapsed >= fade.durationMs) {
                 cancelUnlockFadeLocked()
                 return@synchronized base
             }
@@ -289,11 +338,10 @@ internal class DesktopRender(
     private fun differs(a: RenderTarget?, b: RenderTarget): Boolean = a == null ||
         (a.radius >= 1f) != (b.radius >= 1f) || abs(a.radius - b.radius) > .05f || abs(a.shadow - b.shadow) > .003f
 
-    fun request() = request(retryIfPending = true)
-
-    private fun request(retryIfPending: Boolean) {
+    fun request(retryIfPending: Boolean = true, allowHidden: Boolean = false) {
+        fun canRefresh() = owner.isVisible || (allowHidden && unlockFade != null)
         val p = pass ?: return
-        if (!alive || !surfaceReady() || !owner.isVisible || lockClearing || locked()) return
+        if (!alive || !surfaceReady() || !canRefresh() || lockClearing || locked()) return
         if (pendingUnlockFrame.get()) return // A queued VSync will request the newest page target.
         if (unlockFade == null && !differs(p.lastFrame, computeBaseTarget(p))) return
         if (pendingRefresh.get()) {
@@ -303,7 +351,7 @@ internal class DesktopRender(
             if (remaining > 0) {
                 if (retryIfPending && pendingRetry.compareAndSet(false, true) && !worker.postDelayed({
                         pendingRetry.set(false)
-                        request(retryIfPending = false)
+                        request(retryIfPending = false, allowHidden = allowHidden)
                     }, remaining)) pendingRetry.set(false)
                 return
             }
@@ -314,7 +362,7 @@ internal class DesktopRender(
         if (!worker.post {
             try {
                 val current = pass
-                if (!alive || !surfaceReady() || current == null || !owner.isVisible || lockClearing || locked()) {
+                if (!alive || !surfaceReady() || current == null || !canRefresh() || lockClearing || locked()) {
                     pendingRefresh.set(false)
                     return@post
                 }

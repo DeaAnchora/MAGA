@@ -99,6 +99,41 @@ internal class WallpaperAbi(private val loader: ClassLoader) {
     val pages = impl.getDeclaredField("A").apply { isAccessible = true }
     val cropStep = impl.getDeclaredField("z").apply { isAccessible = true }
     val holderClass = SurfaceHolder::class.java
+    private val cacheReleaseField: Field? = runCatching {
+        image.getDeclaredField("v").apply {
+            check(!Modifier.isStatic(modifiers) && idleTeardownField != null && type == idleTeardownField.type)
+            isAccessible = true
+        }
+    }.getOrNull()
+
+    fun cacheReleaseOf(impl: Any): Runnable? = runCatching {
+        cacheReleaseField?.get(impl) as? Runnable
+    }.getOrNull()
+
+    private fun optionalInstanceVoid(owner: Class<*>, name: String, vararg parameters: Class<*>): Method? =
+        runCatching {
+            method(owner, name, *parameters).also {
+                check(!Modifier.isStatic(it.modifiers) && it.returnType == Void.TYPE)
+            }
+        }.getOrNull()
+
+    val onAmbientModeChanged: Method? = optionalInstanceVoid(
+        engine, "onAmbientModeChanged", Boolean::class.javaPrimitiveType!!, Long::class.javaPrimitiveType!!,
+    )
+    // WallpaperServiceController calls hideKeyguardWallpaper() on shared bitmap reloads
+    // even while locked in AOD. The no-argument overload is not an unlock signal.
+    val hideKeyguardAnim: Method? = optionalInstanceVoid(
+        impl, "hideKeyguardWallpaper", Boolean::class.javaPrimitiveType!!, Int::class.javaPrimitiveType!!,
+    )
+    val showUnlockAnim: Method? = optionalInstanceVoid(impl, "showWallpaperUnlockAnim")
+    val drawFrameMethod: Method? = optionalInstanceVoid(image, "M", Boolean::class.javaPrimitiveType!!)
+    val onSurfaceChanged: Method? = optionalInstanceVoid(
+        engine, "onSurfaceChanged", holderClass, Integer.TYPE, Integer.TYPE, Integer.TYPE,
+    )
+    val onConfigChanged: Method? = optionalInstanceVoid(
+        image, "onConfigurationChanged", android.content.res.Configuration::class.java,
+    )
+
 
     private val serviceField = Ref("f", engineService, impl)
     private val rendererField = Ref("H", renderer, renderer)

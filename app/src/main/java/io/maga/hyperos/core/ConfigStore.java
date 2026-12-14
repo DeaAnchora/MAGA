@@ -78,6 +78,13 @@ public final class ConfigStore {
         } catch (SecurityException denied) { /* Fallback is scoped to this setting. */ }
         return rootCommand("settings put global " + KEY_CONFIG + " " + shellQuote(json), 20);
     }
+    // Null leaves the corresponding setting intact under the same lock as scanner updates.
+    public static boolean updateTabletHome(Context c, Boolean big, Boolean resize, Boolean hideTitle) {
+        return mutate(c, m -> m.tabletHome(big != null ? big : m.tabletHomeBigSingleIcon,
+                resize != null ? resize : m.tabletHomeFolderFreeResize,
+                hideTitle != null ? hideTitle : m.tabletHomeHideBigIconTitle));
+    }
+
     public static boolean write(Context c, ConfigModel config) { return mutate(c, ignored -> config); }
 
     public static String shellQuote(String value) { return "'" + value.replace("'", "'\\''") + "'"; }

@@ -23,7 +23,6 @@ import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.callbacks.XC_LoadPackage
 import java.lang.reflect.Member
 import java.util.IdentityHashMap
-import kotlin.math.round
 
 class PageBlurMainHook : IXposedHookLoadPackage {
     override fun handleLoadPackage(param: XC_LoadPackage.LoadPackageParam) {
@@ -135,13 +134,57 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
         }
     }
 
+    private fun bindRotationRecovery() {
+        abi.drawFrameMethod?.let { draw ->
+            runCatching {
+                hook(draw, before = { p ->
+                    val keep = p.args[0] as? Boolean ?: return@hook
+                    if (shouldPromoteKeepEgl(keep, byImpl(p.thisObject)?.shouldKeepEglWarm() == true)) {
+                        p.args[0] = true
+                    }
+                })
+            }.onFailure { Log.w(TAG, "Draw frame hook unavailable", it) }
+        }
+        abi.onSurfaceChanged?.let { changed ->
+            runCatching {
+                hook(changed, after = { p ->
+                    if (!p.hasThrowable()) state(p.thisObject)?.let { s ->
+                        s.invalidateFrame()
+                        capture(s, abi.animatorOf(s.renderer))
+                        s.syncOffsets(spanEnabled, force = true)
+                    }
+                })
+            }.onFailure { Log.w(TAG, "Surface change hook unavailable", it) }
+        }
+        abi.onConfigChanged?.let { changed ->
+            runCatching {
+                hook(changed, after = { p ->
+                    if (!p.hasThrowable()) byImpl(p.thisObject)?.let { s ->
+                        s.invalidateFrame()
+                        onMain { if (state(s.owner) === s) s.syncOffsets(spanEnabled, force = true) }
+                    }
+                })
+            }.onFailure { Log.w(TAG, "Configuration change hook unavailable", it) }
+        }
+    }
+
     private fun bindLifecycle() {
+        bindRotationRecovery()
         abi.idleTeardownRun?.let { run ->
             runCatching {
                 hook(run, before = idle@{ p ->
                     val impl = abi.idleTeardownImpl(p.thisObject) ?: return@idle
-                    // This runnable class is shared. Suppress only this engine's idle teardown.
-                    if (abi.idleTeardownOf(impl) === p.thisObject && byImpl(impl)?.shouldKeepEglWarm() == true) {
+                    // The runnable class also handles unrelated engine work.
+                    val teardown = abi.idleTeardownOf(impl) === p.thisObject
+                    val release = abi.cacheReleaseOf(impl) === p.thisObject
+                    if (!teardown && !release) return@idle
+                    val state = byImpl(impl)
+                    if (shouldSuppressIdleTask(
+                            teardown,
+                            release,
+                            state?.shouldKeepEglWarm() == true,
+                            state?.shouldKeepBitmapCacheWarm() == true,
+                        )) {
                         p.result = null
                     }
                 })
@@ -154,13 +197,35 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
                 })
             }.onFailure { Log.w(TAG, "Wallpaper keyguard hook unavailable", it) }
         }
+        for (method in listOfNotNull(abi.hideKeyguardAnim, abi.showUnlockAnim)) {
+            runCatching {
+                hook(method, before = { p ->
+                    val s = byImpl(p.thisObject) ?: return@hook
+                    allowUnlock(UNLOCK_GRACE_MS)
+                    resumeUnlockedEngine(s)
+                })
+            }.onFailure { Log.w(TAG, "Wallpaper unlock hook unavailable: $method", it) }
+        }
+        abi.onAmbientModeChanged?.let { method ->
+            runCatching {
+                hook(method, before = { p ->
+                    if (p.args[0] == true && usableOwner(p.thisObject)) {
+                        if (shouldLockForAmbientMode(true, controllerLocked, unlockGraceUntil)) {
+                            onLockChanged(true)
+                        } else {
+                            state(p.thisObject)?.takeIf { !it.lockClearing }?.flushForLock()
+                        }
+                    }
+                })
+            }.onFailure { Log.w(TAG, "Wallpaper ambient mode hook unavailable", it) }
+        }
         abi.onCommand?.let { command ->
             runCatching {
                 hook(command, before = unlock@{ p ->
                     when (p.args[0]) {
                         "android.wallpaper.keyguardgoingaway", "miui.wallpaper.unlock", "action_keyguard_going_away" -> {
                             val s = state(p.thisObject) ?: bind(p.thisObject) ?: return@unlock
-                            allowUnlock(900L)
+                            allowUnlock(UNLOCK_GRACE_MS)
                             resumeUnlockedEngine(s)
                         }
                     }
@@ -216,12 +281,7 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
             val s = state(p.thisObject) ?: bind(p.thisObject) ?: return@hook
             val x = p.args[0] as Float
             val step = p.args[2] as Float
-            if (x.isFinite() && step.isFinite() && step > .0001f && step <= 1.0001f) {
-                val pages = (round(1f / step).toInt() + 1).coerceIn(2, 20)
-                s.notePage(x / step, pages)
-            } else if (x == 0f && step.isFinite() && step <= 0f) {
-                s.notePage(0f) // No count signal; keep any previously detected page count.
-            }
+            s.onOffsetsChanged(x, step)
             if (controllerLocked || s.lockClearing) resumeFromLockIfUnlocked(s)
             val panLocked = s.wantPanLock()
             if (config.debug) {
@@ -384,7 +444,7 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
                 unlockGraceUntil = 0L
             }
         } else {
-            allowUnlock(500L)
+            allowUnlock(UNLOCK_GRACE_MS)
         }
         snapshot().forEach { s ->
             guarded { if (locked) s.flushForLock() else resumeUnlockedEngine(s) }

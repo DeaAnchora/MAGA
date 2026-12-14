@@ -33,3 +33,13 @@ internal fun shouldTriggerType3Heal(
     (lastHealMs == null || nowMs - lastHealMs >= TYPE3_HEAL_COOLDOWN_MS)
 
 internal fun shouldAcceptReloadedPrefs(canRead: Boolean, hasAnyKey: Boolean): Boolean = canRead && hasAnyKey
+
+internal fun shouldPromoteKeepEgl(keepEglArg: Boolean, shouldKeepEglWarm: Boolean): Boolean =
+    !keepEglArg && shouldKeepEglWarm
+
+internal fun shouldSuppressIdleTask(
+    isIdleTeardown: Boolean,
+    isCacheRelease: Boolean,
+    shouldKeepEglWarm: Boolean,
+    shouldKeepBitmapCacheWarm: Boolean = shouldKeepEglWarm,
+): Boolean = (isIdleTeardown && shouldKeepEglWarm) || (isCacheRelease && shouldKeepBitmapCacheWarm)

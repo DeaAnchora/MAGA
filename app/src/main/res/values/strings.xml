@@ -9,4 +9,12 @@
         <item name="android:windowLightStatusBar">?attr/isLightTheme</item>
         <item name="android:windowLightNavigationBar">?attr/isLightTheme</item>
     </style>
+    <string name="tablet_home_icon">放大桌面单应用图标</string>
+    <string name="tablet_home_folder">自由调整文件夹占格</string>
+    <string name="tablet_home_icon_hint">仅放大桌面顶层的 1×1 单应用图标，不影响文件夹内图标、底部常驻栏或小组件。</string>
+    <string name="tablet_home_title_keep">保留完整应用名</string>
+    <string name="tablet_home_title_hide">隐藏应用名</string>
+    <string name="tablet_home_icon_reload">更改图标大小或标题显示方式后，下次桌面重新加载或屏幕旋转时生效。</string>
+    <string name="tablet_home_folder_hint">双指捏合或长按桌面空白处进入编辑模式，再拖动文件夹角部手柄。支持 1×1 / 2×1 / 1×2 / 2×2 / 4×2；未拖动时，已有的 1×1 文件夹仍占 1 格。</string>
+    <string name="tablet_home_reset">重置配置</string>
 </resources>

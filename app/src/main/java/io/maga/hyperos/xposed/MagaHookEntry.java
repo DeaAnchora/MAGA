@@ -17,7 +17,11 @@ public final class MagaHookEntry implements IXposedHookLoadPackage {
         ClassLoader cl=p.classLoader;
         if(!p.packageName.equals(p.processName) && !("android".equals(p.packageName) && "system_server".equals(p.processName)))return;
         switch(p.packageName) {
-            case "android" -> attach("framework",()->new FrameworkHooks(cl));
+            case "android" -> {
+                attach("framework",()->new FrameworkHooks(cl));
+                attach("home-wms", () -> new io.maga.hyperos.home.HomeWmsEndpoint(cl));
+                attach("pageblur-wm", () -> new PageBlurFrameworkHooks(cl));
+            }
             case "io.maga.hyperos" -> attach("self",()->XposedBridge.hookMethod(Reflect.method(cl.loadClass("io.maga.hyperos.core.MagaModuleProbe"),"isSelfHooked"),XC_MethodReplacement.returnConstant(true)));
             case "com.android.systemui" -> {attach("bar-ui",()->new SystemUiHooks(cl));attach("notif-ui",()->new NotifPrioritySystemUiHooks(cl));}
             case "com.android.settings" -> attach("notif-settings",()->new NotifPrioritySettingsHooks(cl));

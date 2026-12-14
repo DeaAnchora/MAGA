@@ -1,0 +1,10 @@
+cmake_minimum_required(VERSION 3.22)
+project(MagaHome LANGUAGES CXX ASM)
+add_library(home SHARED src/hyos_entry.cpp src/wms_client.cpp src/image_guard.cpp src/inline_hook.cpp src/home_hooks.cpp src/dart_trampolines.S)
+# The copied leaf templates must have no relocations, including DWARF fixups.
+set_source_files_properties(src/dart_trampolines.S PROPERTIES COMPILE_OPTIONS -g0)
+target_compile_features(home PRIVATE cxx_std_20)
+target_compile_options(home PRIVATE -Wall -Wextra -fvisibility=hidden -fno-exceptions -fno-rtti)
+target_link_options(home PRIVATE -Wl,--exclude-libs,ALL -Wl,-z,max-page-size=16384)
+target_link_libraries(home PRIVATE binder_ndk log dl)
+set_target_properties(home PROPERTIES PREFIX "" OUTPUT_NAME "arm64-v8a")

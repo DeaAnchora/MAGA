@@ -24,6 +24,7 @@ data class FeatureSection(val category: FeatureCategory, val features: List<Feat
 
 object FeatureRegistry {
     const val WALLPAPER_BLUR = "wallpaper_blur"
+    const val TABLET_HOME = "tablet_home"
     const val HYPER_BAR = "hyper_bar"
     const val NOTIF_PRIORITY = "notif_priority"
 
@@ -31,6 +32,9 @@ object FeatureRegistry {
         FeatureDescriptor(WALLPAPER_BLUR, FeatureCategory.DESKTOP_VISUAL, "桌面分页模糊",
             "逐页设置壁纸模糊与解锁渐入", listOf("壁纸", "wallpaper", "blur", "滑动信号", "小米壁纸"),
             listOf("com.miui.miwallpaper"), R.drawable.ic_mod_wallpaper),
+        FeatureDescriptor(TABLET_HOME, FeatureCategory.DESKTOP_VISUAL, "平板桌面",
+            "单应用图标放大与文件夹占格调整", listOf("HYOS", "图标", "文件夹", "拖拽"),
+            listOf("android", "com.miui.home"), R.drawable.ic_mod_wallpaper),
         FeatureDescriptor(HYPER_BAR, FeatureCategory.NAVIGATION_GESTURE, "小白条优化",
             "按应用控制手势提示线与背景", listOf("HyperBar", "底部栏", "全面屏", "IME", "扫描", "系统框架", "系统界面"),
             listOf("android", "com.android.systemui"), R.drawable.ic_mod_bar),

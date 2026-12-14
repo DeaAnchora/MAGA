@@ -18,6 +18,8 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
+import io.maga.hyperos.core.ConfigStore
+import io.maga.hyperos.pageblur.GLOBAL_LOCK_PAN
 import io.maga.hyperos.pageblur.ACK
 import io.maga.hyperos.pageblur.ACTION_PING
 import io.maga.hyperos.pageblur.ACTION_SETTINGS_CHANGED
@@ -96,6 +98,7 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
         prefs = exported ?: getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         cfg = Config.from(prefs)
         cfg.write(prefs)
+        syncPanLock()
 
         ui = MagaStyle(this)
         root = column().apply { setPadding(dp(16), dp(4), dp(16), dp(20)) }
@@ -287,7 +290,9 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
     private fun change(next: Config, immediately: Boolean = false) {
         if (next != cfg) {
             val pagesChanged = cfg.pageBlurStates != next.pageBlurStates
+            val panChanged = cfg.enabled != next.enabled || cfg.lockPan != next.lockPan
             cfg = next
+            if (panChanged) syncPanLock()
             keepSpanSwitch.setChecked(cfg.keepSpan)
             if (pagesChanged) renderPageSettings()
             next.write(prefs)
@@ -302,7 +307,20 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
         }
     }
 
+    private fun syncPanLock() {
+        val value = if (cfg.enabled && cfg.lockPan) "1" else "0"
+        val context = applicationContext
+        ConfigStore.APP_WRITER.execute {
+            runCatching {
+                if (ConfigStore.hasWritePermission(context)) {
+                    Settings.Global.putString(context.contentResolver, GLOBAL_LOCK_PAN, value)
+                }
+            }
+        }
+    }
+
     private fun send(action: String, manual: Boolean = false, quietFailure: Boolean = false) {
+        if (action == ACTION_SETTINGS_CHANGED) syncPanLock()
         val seq = ++runId
         val nonce = random.nextLong()
         if (manual) {

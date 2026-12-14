@@ -170,6 +170,10 @@ internal class ModulesPage(
                 Live(if (it.enabled) Status.ON else Status.OFF,
                     "${it.configuredPages} 页 · ${it.pageBlurStates.count { state -> state == '1' }} 页模糊 · 最大半径 ${it.maxRadius}")
             },
+            FeatureRegistry.TABLET_HOME to bar?.let {
+                val count = listOf(it.tabletHomeBigSingleIcon, it.tabletHomeFolderFreeResize).count { on -> on }
+                Live(when (count) { 2 -> Status.ON; 1 -> Status.PARTIAL; else -> Status.OFF }, "已配置 $count / 2 项 · 需 HYOS 模块")
+            },
             FeatureRegistry.HYPER_BAR to bar?.let {
                 Live(if (it.enabled) Status.ON else Status.OFF, if (scan.running) "扫描进行中 · ${scan.completed}/${scan.total}"
                     else "手动 ${it.manualModes.size} 项 · 自动扫描 ${it.autoCache.size} 项")

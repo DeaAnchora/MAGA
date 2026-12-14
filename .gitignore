@@ -7,5 +7,8 @@ dist/
 *.apk
 *.ap_
 *.aab
+*.zip
+*.so
+*.o
 .DS_Store
 Thumbs.db

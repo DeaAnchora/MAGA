@@ -1,78 +1,119 @@
-# MAGA · Make Android Great Again
+# MAGA — Make Android Great Again
 
-面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.0.0 (1)`。
+面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.1.0 (2)`。
 
-本项目整合了原先独立的桌面分页模糊（v1.4）与小白条优化（v1.1.3），并新增**系统设置通知优先级与重要程度修复**，采用可扩展的「模块 / 工具 / 关于」三栏 HyperOS 卡片工具箱架构，统一管理各项增强功能、组件快捷重启与配置导入导出。
+本次公开发布将原独立模块 `HyperOS-Page-Blur`（桌面分页模糊）和 `HyperBarOpt`（小白条优化）整合到 MAGA，并提供平板桌面增强、通知优先级与重要程度修复。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
 
-- **最低支持**：Android 14（API 34），LSPosed API 93+。
-- **实机验证环境**：Xiaomi 17 Pro Max / HyperOS 4（`OS4.0.8.0.XPBCNXM`，Android 17 / API 37）已实机验证通过；不同 ROM 的私有类实现可能存在差异，请先做好备份。
+- **主模块**：Android 14（API 34）及以上，LSPosed API 93+。
+- **平板桌面增强**：另需 ARM64、Android 15（API 35）及以上、KernelSU 和支持 API 3 的 Zygisk Next。配套模块针对 HyperOS 4 Pad 的系统桌面 `com.miui.home` 版本 `801030343`，不作为其他三项功能的前置条件。
 
-## 功能与作用域
+## 实机验证环境
 
-| 作用域 | 功能 |
-| --- | --- |
-| `com.miui.miwallpaper` | 1–12 页清晰/模糊页卡、识别页数、预设、模糊半径、平滑压暗与压暗强度、四种过渡曲线、防裁切横移。保留 GLES 插值、锁屏清晰、解锁 VSync 渐入及绘制状态恢复。 |
-| `android`、`com.android.systemui` | 小白条按应用手动策略、无障碍底栏检测、批量扫描、在应用边界暂停/继续或停止扫描、搜索筛选、全局回退、键盘恢复与快捷磁贴。 |
-| `com.android.settings` | 恢复单应用通知页「优先（在列表顶部显示通知）」开关与普通通知渠道四档「重要程度（紧急 / 高 / 中 / 低）」，分别持久化到 MAGA 置顶白名单与系统原生渠道后端。 |
-| `com.android.systemui` | 监听配置变更并实时触发通知列表重建：对同一分区内已置顶应用的通知按优先级置顶；对渠道重要程度为「低（`IMPORTANCE_MIN`）」的通知注入 Ambient 标记，实现**下拉通知栏保留通知卡片、同时隐藏状态栏图标**。 |
-| `io.maga.hyperos` | 本模块进程的 LSPosed 激活自检。 |
+| 设备 | 系统 | Android | 系统桌面版本 |
+| --- | --- | --- | --- |
+| Xiaomi 17 Pro Max | HyperOS 4（`OS4.0.8.0.XPBCNXM`） | 17 | — |
+| Xiaomi Pad | HyperOS 4（`OS4.0.4.0.XAOCNXM`） | 17 | `801030343` |
 
-## 安装和使用
+桌面分页模糊已在上述手机和平板上实机验证。不同 ROM 和系统应用版本的私有接口可能有差异，升级前请备份配置。
 
-1. 前往 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载最新 `MAGA-v1.0.0-release.apk` 并安装。
-2. 若此前安装过 `HyperOS-Page-Blur` 或 `HyperBarOpt`，请在 LSPosed 中先**停用或卸载两个旧模块**，避免同时 Hook 相同系统方法引发冲突。
-3. 在 LSPosed 中启用 **MAGA** 并勾选上表全部五个作用域，随后重启设备（或至少重启系统桌面、系统界面、设置与小米壁纸）。
-4. **「模块」页**：顶部查看运行状态与权限，支持关键词/作用域实时搜索，按分类点击对应模块卡片进入独立配置页：
-   - **桌面壁纸分页模糊**：按需使用 Root 按钮开启桌面滑动信号并重启小米壁纸，可在页内查询小米壁纸进程回执。
-   - **小白条优化**：可通过 Root 授予 `WRITE_SECURE_SETTINGS`（或手动执行 `adb shell pm grant io.maga.hyperos android.permission.WRITE_SECURE_SETTINGS`）；批量扫描会临时启用无障碍服务并显示前台通知，完成或取消后自动恢复原状态。
-   - **通知优先级与重要程度**：确认权限与总开关已开启，随后重新进入系统设置中的单应用通知页或普通通知渠道页即可看到并调整「优先」与「重要程度」。仅处理主用户（user 0）及可配置、未关闭、未受保护的非默认非会话渠道，未知私有 API 不强行改写。
-5. **「工具」页**：集中提供全部配置 JSON 导出/导入、系统组件（系统界面 / 设置 / 小米壁纸 / 桌面）Root 快捷重启以及权限与环境自检。
+## 作用域与功能
+
+| 功能 | LSPosed 作用域 | 用途 |
+| --- | --- | --- |
+| 桌面分页模糊 | `com.miui.miwallpaper`、`android` | 小米壁纸渲染与系统框架协同处理滑动和屏幕状态。 |
+| 平板桌面增强 | `android` | 系统框架通过 WMS 与运行在 `com.miui.home` 中的配套模块联动。 |
+| 小白条优化 | `android`、`com.android.systemui` | 按应用控制手势提示线及背景。 |
+| 通知优先级与重要程度修复 | `com.android.settings`、`com.android.systemui` | 恢复设置入口，调整通知排序和状态栏显示。 |
+| 模块自检 | `io.maga.hyperos` | 检测 MAGA 自身的 LSPosed 激活状态。 |
+
+### 桌面分页模糊
+
+可为 1–12 页桌面逐页选择清晰或模糊，支持「仅首页清晰」「全部模糊」「全部清晰」预设，以及超出配置页数时的默认策略。滑动时通过 GLES 实时插值，可调节模糊半径、过渡曲线和压暗强度。
+
+竖屏时可开启「锁定壁纸防横移」，固定壁纸裁切位置。屏幕旋转后，分页过渡保持连续。锁屏、息屏和息屏显示（AOD）期间防止误触发模糊；解锁时与 VSync 同步渐入。
+
+### 平板桌面增强
+
+- **单应用图标**：从首帧起将桌面顶层的 1×1 单应用图标统一放大至与 1×1 文件夹相同的尺寸，可选择「保留完整应用名」或「隐藏应用名」。不影响文件夹内图标、底部常驻栏和小部件。修改大小或名称显示方式后，在下次桌面重新加载或屏幕旋转时生效。
+- **文件夹占格**：双指捏合或长按桌面空白处进入编辑模式，直接拖动文件夹边角手柄调整占格，支持 1×1、2×1、1×2、2×2、4×2。未拖动的文件夹保持原状，不强制改为 4 格。
+
+### 小白条优化
+
+支持按应用设置策略、无障碍底栏检测、批量扫描、结果筛选、全局回退、键盘恢复与快捷设置磁贴。批量扫描可暂停、继续或停止；扫描期间临时启用无障碍服务并显示前台通知，完成或取消后恢复原状态。
+
+### 通知优先级与重要程度修复
+
+- **应用通知置顶**：在系统设置的单应用通知页开启「优先」，系统界面在同一通知分区内优先显示该应用的通知。
+- **渠道重要程度**：在普通通知渠道页选择「紧急 / 高 / 中 / 低」。低优先级（`IMPORTANCE_MIN`）通知仅在下拉通知栏中显示卡片，状态栏隐藏图标。仅处理主用户下可编辑的普通渠道，不强制修改默认、会话、已关闭或受保护的渠道。
+
+## 安装与使用
+
+### 从独立模块迁移
+
+先备份原配置，再在 LSPosed 中停用或卸载 `HyperOS-Page-Blur` 和 `HyperBarOpt`，避免重复 Hook 同一系统进程。安装 MAGA 后，可在「工具」中导入旧版 `HyperBarOpt` 备份。原 `HyperOS-Page-Blur` 用户请参照原设置重新配置分页与过渡参数。
+
+### 主模块（LSPosed）
+
+1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.1.0-release.apk`。
+2. 在 LSPosed 中启用 **MAGA**，勾选上表所列推荐作用域，重启设备。
+3. 在「模块」页检查激活状态与权限。需要写入系统设置时，可通过 Root 授权，或执行 `adb shell pm grant io.maga.hyperos android.permission.WRITE_SECURE_SETTINGS`。
+4. 进入相应功能页启用所需选项。若分页模糊未收到滑动信号，可在页面内开启滑动信号、重启小米壁纸并检查回执。通知功能开启后，请重新进入系统通知设置页。
+
+### 平板配套模块（可选）
+
+1. 核对平板系统、架构与桌面版本，确保主模块已勾选系统框架（`android`）。桌面进程由配套模块接入，无需额外勾选 `com.miui.home`。
+2. 在 KernelSU 中安装并启用支持 API 3 的 Zygisk Next，再刷入同一发布页的 `MAGA-Home-HYOS-v1.1.0.zip`，重启设备。
+3. 打开「模块 → 平板桌面」，确认 WMS 和 HYOS 均在线，并检查桌面版本支持状态。WMS 不可用时检查系统框架作用域；未收到 HYOS 心跳时检查配套模块及 Zygisk Next 是否启用。
 
 ## 配置与备份
 
-工具栏支持通过系统文件选择器导入/导出单个 JSON 文件（`format: MAGA`、`version: 1`，包含 `pageBlur`、`hyperBar`、`notifPriority` 三段，大小上限 2 MiB）：
+「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表。
 
-- 导入前会展示内容预览；**覆盖**替换三段配置，**合并**保留本地壁纸与全局开关、已有手动小白条策略，扫描记录按时间择新，置顶包名取并集。
-- 兼容直接导入旧版 `HyperBarOpt` 配置文件（包装格式或裸配置），不会清空另外两项设置。
-- 备份不包含系统级渠道对象，导入不会批量改写系统渠道重要程度。
+- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，并合并置顶应用名单。
+- 旧版 `HyperBarOpt` 备份支持封装格式和裸配置，不替换壁纸与通知配置。
+- 备份不包含系统通知渠道对象。导入不会批量改写渠道重要程度。
 
 | 存储位置 | 用途 |
 | --- | --- |
-| 模块私有首选项 `maga_page_blur_prefs` | 桌面壁纸分页模糊配置（LSPosed 共享读取 + 定向广播同步） |
-| `Settings.Global`：`maga_bar_config`、`maga_bar_runtime` | 小白条按应用策略与运行状态反馈 |
-| `Settings.Secure`：`maga_notif_pin_enabled`、`maga_notif_importance_enabled` | 通知置顶与渠道重要程度修复开关（缺省开启） |
-| `Settings.Secure`：`maga_notif_pin_v1` | 主用户置顶应用包名 JSON 数组 |
+| 模块私有首选项 `maga_page_blur_prefs` | 桌面分页模糊配置 |
+| `Settings.Global`：`maga_bar_config`、`maga_bar_runtime` | 应用策略、平板桌面配置及运行状态 |
+| `Settings.Secure`：`maga_notif_pin_enabled`、`maga_notif_importance_enabled` | 通知置顶与渠道重要程度修复开关 |
+| `Settings.Secure`：`maga_notif_pin_v1` | 按用户保存的置顶应用包名列表 |
 
 ## 工程结构与构建
 
-源码位于 `app/src/main/java/io/maga/hyperos/`：
+主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`home/`、`notif/` 分别实现壁纸、平板桌面和通知功能；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
 
-- `MainActivity.kt` / `AboutActivity.kt`：三栏工具箱主壳（模块 / 工具 / 关于）、二级详情路由与返回栈
-- `ui/`：共享设计语言 `MagaStyle`、可扩展模块注册表 `FeatureRegistry`、`ModulesPage`、`ToolsPage`、`AboutPage`、`HyperBarPanel` 与 `BackupActions`
-- `pageblur/`：桌面分页模糊渲染、状态恢复策略与设置页
-- `core/`、`detect/`、`scan/`、`tile/`：小白条配置、底栏特征检测、后台扫描与快捷磁贴
-- `notif/`：通知优先级配置页、持久化存储与纯逻辑策略
-- `xposed/`：LSPosed 统一入口 `MagaHookEntry` 及各系统进程 Hook 实现
+### APK 与单元测试
 
-构建依赖 JDK 17、Android SDK 35、AGP 8.6.1、Kotlin 1.9.24、Material 1.12.0。在仓库根目录执行：
+准备 JDK 17 和 Android SDK 35，设置 `JAVA_HOME`、`ANDROID_HOME`。项目使用 AGP 8.6.1、Kotlin 1.9.24。在仓库根目录执行：
 
 ```powershell
-$env:JAVA_HOME = '<JDK17_PATH>'
-$env:ANDROID_HOME = '<ANDROID_SDK_PATH>'
-'sdk.dir=<ANDROID_SDK_PATH_WITH_FORWARD_SLASHES>' | Set-Content local.properties -Encoding ascii
 .\gradlew.bat clean :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
 ```
 
-Xposed API 82 仅参与编译，不打包进 APK。若未在用户 Gradle 配置中指定发布密钥（`MAGA_STORE_FILE`、`MAGA_STORE_PASSWORD`、`MAGA_KEY_ALIAS`、`MAGA_KEY_PASSWORD`），`assembleRelease` 将回退使用本机调试签名；切换签名构建前请先导出备份配置。
+APK 输出到 `app/build/outputs/apk/`。Xposed API 82 仅用于编译。生产签名通过用户 Gradle 属性 `MAGA_STORE_FILE`、`MAGA_STORE_PASSWORD`、`MAGA_KEY_ALIAS`、`MAGA_KEY_PASSWORD` 配置；未指定生产密钥时，Release 使用本地调试签名。切换签名前请先导出配置。
+
+### 平板配套模块
+
+在 Windows 上通过 SDK Manager 安装 NDK `27.3.13750724` 与 CMake `3.22.1`。在仓库根目录用 PowerShell 执行以下任一命令：
+
+```powershell
+# 默认读取 ANDROID_HOME，未设置时读取 ANDROID_SDK_ROOT
+.\hyos-home\build_hyos_module.ps1
+
+# 或显式指定 SDK 根目录
+.\hyos-home\build_hyos_module.ps1 -Sdk '<ANDROID_SDK_PATH>'
+```
+
+脚本使用 Ninja 构建 ARM64 原生库，检查 `zn_module` 导出并生成 `dist/MAGA-Home-HYOS-v1.1.0.zip`。Zygisk Next API 3 所需的库位于包内 `lib/arm64-v8a.so`，不使用 `zygisk/` 目录。
 
 ## 回滚与卸载
 
-如需彻底回滚：
-
-1. 在系统设置中按需还原测试渠道的重要程度，并在模块内取消置顶或关闭功能开关。
-2. 在 LSPosed 中停用 MAGA 后重启设备。
-3. 如需清理残留配置键，可执行 `adb shell settings delete secure maga_notif_pin_v1` 等命令移除对应键值（停用 Hook 不会自动还原已写入系统后端的渠道重要程度）。
+1. 按需在系统设置中还原通知渠道重要程度，在 MAGA 中取消置顶并关闭功能。停用模块不会自动撤销已写入系统的渠道设置。
+2. 如已安装平板配套模块，先在平板桌面页面重置选项，再在 KernelSU 中停用或卸载 MAGA Home HYOS。
+3. 在 LSPosed 中停用 MAGA，重启设备。确认无需保留配置后再卸载应用。
 
 ## 许可
 
-[DeaAnchora/MAGA](https://github.com/DeaAnchora/MAGA) · [MIT License](LICENSE)。桌面分页模糊 v1.4 与 HyperBarOpt v1.1.3 的源码及单元测试已整合入本仓库。
+[DeaAnchora/MAGA](https://github.com/DeaAnchora/MAGA) · [MIT License](LICENSE)。原桌面分页模糊 v1.4 与 HyperBarOpt v1.1.3 的源码及单元测试已并入本仓库。

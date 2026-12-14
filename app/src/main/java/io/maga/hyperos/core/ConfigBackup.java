@@ -16,7 +16,8 @@ public final class ConfigBackup {
     public static final int CURRENT_BACKUP_VERSION = 1;
     public static final int MAX_BACKUP_BYTES = 2 * 1024 * 1024;
     private static final String[] CONFIG_KEYS = {"schemaVersion", "enabled", "autoEnabled",
-            "fallbackModeWithoutA11y", "imeRestore", "manualModes", "autoCache"};
+            "fallbackModeWithoutA11y", "imeRestore", "manualModes", "autoCache",
+            "tabletHomeBigSingleIcon", "tabletHomeFolderFreeResize", "tabletHomeHideBigIconTitle"};
     private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.ofPattern("uuuuMMdd-HHmm", Locale.ROOT);
     private static final String TOO_LARGE = "备份文件超过 2 MB";
 
