@@ -27,7 +27,7 @@ $exports=& "$tools\llvm-nm.exe" -D --defined-only $so
 $exports
 if (!($exports -match ' D zn_module$')) {throw 'missing zn_module'}
 Add-Type -AssemblyName System.IO.Compression.FileSystem
-$file="$dist\MAGA-Home-HYOS-v1.1.0.zip"
+$file="$dist\MAGA-Home-HYOS-v1.2.0.zip"
 if(Test-Path $file){Remove-Item $file}
 $zip=[IO.Compression.ZipFile]::Open($file,'Create')
 try {

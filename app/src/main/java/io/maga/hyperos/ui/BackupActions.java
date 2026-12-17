@@ -213,7 +213,7 @@ public final class BackupActions {
                 + "\n自动识别：" + onOff(incoming.autoEnabled) + "\n键盘恢复：" + onOff(incoming.imeRestore)
                 + "\n回退策略：" + incoming.fallbackModeWithoutA11y.label
                 + "\n\n手动配置：" + incoming.manualModes.size() + " 项\n自动扫描记录：" + incoming.autoCache.size() + " 项", 14));
-        ui.stack(body, ui.note("合并保留本地壁纸、全局开关与手动策略，置顶列表取并集，扫描记录按时间择新。覆盖替换文件包含的配置段；旧文件只替换小白条。", 14), 12);
+        ui.stack(body, ui.note("合并保留本地壁纸、状态栏合体、全局开关与手动策略，置顶列表取并集，扫描记录按时间择新。覆盖仅替换文件包含的配置段。", 14), 12);
         ui.stack(body, ui.action("合并导入（保留本地手动）", v -> confirmImport(backup, ImportMode.MERGE_KEEP_LOCAL)), 12);
         ui.stack(body, ui.action("覆盖全部", v -> confirmImport(backup, ImportMode.REPLACE)), 4);
         var scroll = new android.widget.ScrollView(host);

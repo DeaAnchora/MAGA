@@ -42,6 +42,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var tools: ToolsPage
     private lateinit var hyperBar: HyperBarPanel
     private lateinit var backup: BackupActions
+    private var toolbox: io.maga.hyperos.toolbox.ToolboxThemePanel? = null
+    private var statusBarCluster: io.maga.hyperos.statusbar.StatusBarClusterPanel? = null
     private var tablet: io.maga.hyperos.home.TabletHomePanel? = null
     private var wallpaper: WallpaperPanel? = null
     private var notifications: NotificationPanel? = null
@@ -138,8 +140,10 @@ class MainActivity : AppCompatActivity() {
             body.addView(page, FrameLayout.LayoutParams(-1, -1))
         } else {
             val page = when (current.id) {
+                FeatureRegistry.TOOLBOX_THEME -> (toolbox ?: io.maga.hyperos.toolbox.ToolboxThemePanel(this, ui).also { toolbox = it }).view
                 FeatureRegistry.TABLET_HOME -> (tablet ?: io.maga.hyperos.home.TabletHomePanel(this, ui).also { tablet = it }).view
                 FeatureRegistry.WALLPAPER_BLUR -> (wallpaper ?: WallpaperPanel(this).also { it.build(); wallpaper = it }).view
+                FeatureRegistry.STATUSBAR_CLUSTER -> (statusBarCluster ?: io.maga.hyperos.statusbar.StatusBarClusterPanel(this, ui).also { statusBarCluster = it }).view
                 FeatureRegistry.HYPER_BAR -> hyperBar.view
                 FeatureRegistry.NOTIF_PRIORITY -> (notifications ?: NotificationPanel(this, ui).also { notifications = it }).view
                 else -> error("No detail page for ${current.id}")
@@ -165,6 +169,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun resumeDetail() {
         when (detail?.id) {
+            FeatureRegistry.TOOLBOX_THEME -> toolbox?.resume()
+            FeatureRegistry.STATUSBAR_CLUSTER -> statusBarCluster?.resume()
             FeatureRegistry.TABLET_HOME -> tablet?.resume()
             FeatureRegistry.WALLPAPER_BLUR -> wallpaper?.onResume()
             FeatureRegistry.NOTIF_PRIORITY -> notifications?.resume()

@@ -1,6 +1,6 @@
 id=maga_home_hyos
 name=MAGA Home HYOS
-version=v1.1.0
-versionCode=10100
+version=v1.2.0
+versionCode=10200
 author=MAGA
 description=Tablet desktop settings for HyperOS Home 801030343 (Zygisk Next API 3)

@@ -18,6 +18,20 @@ TEMPLATE(image_w);
 TEMPLATE(image_h);
 TEMPLATE(outer_span);
 TEMPLATE(drag_rebuild);
+TEMPLATE(folder_radius);
+TEMPLATE(icon_radius);
+TEMPLATE(glass_path);
+TEMPLATE(need_light);
+TEMPLATE(glass_light);
+TEMPLATE(glass_apply);
+TEMPLATE(glass_radius);
+TEMPLATE(bg_show);
+TEMPLATE(bg_scale);
+TEMPLATE(bg_opacity);
+TEMPLATE(drop_keep);
+TEMPLATE(drop_opacity);
+TEMPLATE(drop_scale);
+TEMPLATE(drop_alignment);
 #define SITE(name,va,...) {va,{__VA_ARGS__},name,name##_end}
 static const Site points[]={
     SITE(cover_early,0x17fe30c,0xb846b001,0x8b1c8021,0xfc417020,0xf85f83a1),
@@ -51,6 +65,20 @@ static const Site points[]={
     SITE(image_h,0x1b79a54,0xfc00f000,0xfc5d83a0,0xa9460b41,0x91004021),
     SITE(outer_span,0x17fdac0,0xf85f83a2,0xfc5e03a1,0xfc5d83a0,0xd37ff823),
     {0xa6a758,{0x54003e80,0xf85f03a0,0x6b16001f,0x54000061},drag_rebuild,drag_rebuild_end,0xa6af28},
+    SITE(folder_radius,0xa68cb8,0xaa1d03ef,0xa8c179fd,0xd65f03c0,0xa9bf79fd),
+    SITE(icon_radius,0x1b990e8,0x1e601861,0x928031f1,0xfc316ba1,0x91407f61),
+    {0xc5468c,{0x37200524,0x943cf015,0xaa0003e1,0xf81d83a0},glass_path,glass_path_end,0xc54730},
+    {0x13cf414,{0x362001c0,0xf85f83a0,0xb840f001,0x8b1c8021},need_light,need_light_end,0x13cf44c},
+    SITE(glass_light,0xc55878,0xf81e83a0,0x943f892a,0xf85e83a1,0xb8007001),
+    SITE(glass_apply,0xc55150,0xfc40b000,0xb84a3003,0x8b1c8063,0xfc407062),
+    SITE(glass_radius,0xc54a40,0x1e624001,0xf85c03a2,0xf8407043,0xbc216861),
+    SITE(bg_show,0x19e877c,0xaa0003e2,0xf85f83a0,0xf81f03a2,0xb840f001),
+    SITE(bg_scale,0x19e8930,0xfc407000,0xfc1c03a0,0xf962d361,0x940d7681),
+    SITE(bg_opacity,0x19e8950,0xfc407020,0xfc027000,0x91402361,0xf941e421),
+    {0x19e8d08,{0x372000a0,0xaa1603e0,0xaa1d03ef,0xa8c179fd},drop_keep,drop_keep_end,0x19e8d1c},
+    SITE(drop_opacity,0x19e8db8,0xfc00f000,0xf94f1761,0xb8017001,0xfc01b000),
+    SITE(drop_scale,0x19e8dc4,0xfc01b000,0xf802b01f,0x91405361,0xf9419421),
+    SITE(drop_alignment,0x19e8dd4,0xb8033001,0xf85f03a1,0xb803b001,0x9100c2c1),
 };
 int install_home(uintptr_t bias) {
     if (!verify_image(bias)) return 2;

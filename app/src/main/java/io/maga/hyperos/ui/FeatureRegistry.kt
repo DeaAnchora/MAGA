@@ -24,9 +24,11 @@ data class FeatureSection(val category: FeatureCategory, val features: List<Feat
 
 object FeatureRegistry {
     const val WALLPAPER_BLUR = "wallpaper_blur"
+    const val TOOLBOX_THEME = "toolbox_theme"
     const val TABLET_HOME = "tablet_home"
     const val HYPER_BAR = "hyper_bar"
     const val NOTIF_PRIORITY = "notif_priority"
+    const val STATUSBAR_CLUSTER = "statusbar_cluster"
 
     val features = listOf(
         FeatureDescriptor(WALLPAPER_BLUR, FeatureCategory.DESKTOP_VISUAL, "桌面分页模糊",
@@ -35,12 +37,18 @@ object FeatureRegistry {
         FeatureDescriptor(TABLET_HOME, FeatureCategory.DESKTOP_VISUAL, "平板桌面",
             "单应用图标放大与文件夹占格调整", listOf("HYOS", "图标", "文件夹", "拖拽"),
             listOf("android", "com.miui.home"), R.drawable.ic_mod_wallpaper),
+        FeatureDescriptor(TOOLBOX_THEME, FeatureCategory.DESKTOP_VISUAL, "工具箱配色统一",
+            "统一视频工具箱、游戏工具箱与侧边栏材质", listOf("视频工具箱", "游戏工具箱", "侧边栏", "毛玻璃", "安全中心", "toolbox", "dock"),
+            listOf("com.miui.securitycenter"), R.drawable.ic_mod_toolbox),
         FeatureDescriptor(HYPER_BAR, FeatureCategory.NAVIGATION_GESTURE, "小白条优化",
             "按应用控制手势提示线与背景", listOf("HyperBar", "底部栏", "全面屏", "IME", "扫描", "系统框架", "系统界面"),
             listOf("android", "com.android.systemui"), R.drawable.ic_mod_bar),
         FeatureDescriptor(NOTIF_PRIORITY, FeatureCategory.NOTIFICATION_STATUS, "通知优先级",
             "恢复应用置顶与通知渠道四档重要程度", listOf("notification", "优先", "紧急", "系统设置", "系统界面"),
             listOf("com.android.settings", "com.android.systemui"), R.drawable.ic_mod_notif),
+        FeatureDescriptor(STATUSBAR_CLUSTER, FeatureCategory.NOTIFICATION_STATUS, "状态栏信号电量合体",
+            "将双卡信号、电池和网络制式合为一枚图标", listOf("信号电量", "双卡", "电池", "Wi-Fi", "B1", "B2", "B3", "B4"),
+            listOf("com.android.systemui"), R.drawable.ic_mod_statusbar_cluster),
     )
 
     fun byId(id: String?) = features.firstOrNull { it.id == id }

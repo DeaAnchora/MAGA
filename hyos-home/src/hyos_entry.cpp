@@ -10,6 +10,7 @@ namespace {
 constexpr char spawner_path[] = "/system_ext/bin/hyos_spawner";
 using SetContext = int (*)(uid_t, bool, const char*, const char*);
 SetContext orig_setcontext;
+ZygiskNextAPI saved_api{};
 
 bool is_tablet() {
     char traits[PROP_VALUE_MAX]{};
@@ -45,6 +46,7 @@ int find_spawner(dl_phdr_info* info, size_t, void* data) {
 }
 
 void load(void*, const ZygiskNextAPI* api) {
+    if (api) saved_api=*api;
     void* base = nullptr;
     if (api && api->newSymbolResolver && api->getBaseAddress && api->freeSymbolResolver) {
         if (void* r = api->newSymbolResolver(spawner_path, nullptr)) {
@@ -59,6 +61,10 @@ void load(void*, const ZygiskNextAPI* api) {
         : -1;
     LOG("api3 loaded base=%p pltHook=%d", base, rc);
 }
+}
+
+int hook_engine_plt(void* base, void* handler, void** original) {
+    return saved_api.pltHook ? saved_api.pltHook(base,"madvise",handler,original) : -1;
 }
 
 extern "C" {

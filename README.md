@@ -1,11 +1,11 @@
 # MAGA — Make Android Great Again
 
-面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.1.0 (2)`。
+面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.2.0 (3)`。
 
-本次公开发布将原独立模块 `HyperOS-Page-Blur`（桌面分页模糊）和 `HyperBarOpt`（小白条优化）整合到 MAGA，并提供平板桌面增强、通知优先级与重要程度修复。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
+本版新增「状态栏信号电量合体」与「工具箱配色统一」，并为平板桌面增强加入应用图标玻璃质感边框和统一圆角大小。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
 
 - **主模块**：Android 14（API 34）及以上，LSPosed API 93+。
-- **平板桌面增强**：另需 ARM64、Android 15（API 35）及以上、KernelSU 和支持 API 3 的 Zygisk Next。配套模块针对 HyperOS 4 Pad 的系统桌面 `com.miui.home` 版本 `801030343`，不作为其他三项功能的前置条件。
+- **平板桌面增强**：另需 ARM64、Android 15（API 35）及以上、KernelSU 和支持 API 3 的 Zygisk Next。配套模块针对 HyperOS 4 Pad 的系统桌面 `com.miui.home` 版本 `801030343`，不作为其他功能的前置条件。
 
 ## 实机验证环境
 
@@ -24,6 +24,8 @@
 | 平板桌面增强 | `android` | 系统框架通过 WMS 与运行在 `com.miui.home` 中的配套模块联动。 |
 | 小白条优化 | `android`、`com.android.systemui` | 按应用控制手势提示线及背景。 |
 | 通知优先级与重要程度修复 | `com.android.settings`、`com.android.systemui` | 恢复设置入口，调整通知排序和状态栏显示。 |
+| 工具箱配色统一 | `com.miui.securitycenter` | 统一视频工具箱、游戏工具箱与侧边栏材质（深色磨砂 / 液态毛玻璃）。 |
+| 状态栏信号电量合体 | `com.android.systemui` | 将双卡蜂窝信号、网络制式/Wi-Fi 与环形电量合并为一枚紧凑图标，覆盖主状态栏、锁屏与控制中心。 |
 | 模块自检 | `io.maga.hyperos` | 检测 MAGA 自身的 LSPosed 激活状态。 |
 
 ### 桌面分页模糊
@@ -36,6 +38,10 @@
 
 - **单应用图标**：从首帧起将桌面顶层的 1×1 单应用图标统一放大至与 1×1 文件夹相同的尺寸，可选择「保留完整应用名」或「隐藏应用名」。不影响文件夹内图标、底部常驻栏和小部件。修改大小或名称显示方式后，在下次桌面重新加载或屏幕旋转时生效。
 - **文件夹占格**：双指捏合或长按桌面空白处进入编辑模式，直接拖动文件夹边角手柄调整占格，支持 1×1、2×1、1×2、2×2、4×2。未拖动的文件夹保持原状，不强制改为 4 格。
+- **应用图标玻璃质感边框**：仅应用于已放大的桌面单应用图标，可选「磨砂微透」「文件夹玻璃框」或「精致玻璃描边」。更改后请重启桌面。
+- **统一圆角大小**：统一大文件夹、小文件夹与桌面单应用图标的圆角半径，可在 10–36 dp 内调节，下次桌面重载或屏幕旋转时生效。
+
+WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模块 `MAGA-Home-HYOS-v1.2.0.zip` 并重启设备。
 
 ### 小白条优化
 
@@ -46,6 +52,16 @@
 - **应用通知置顶**：在系统设置的单应用通知页开启「优先」，系统界面在同一通知分区内优先显示该应用的通知。
 - **渠道重要程度**：在普通通知渠道页选择「紧急 / 高 / 中 / 低」。低优先级（`IMPORTANCE_MIN`）通知仅在下拉通知栏中显示卡片，状态栏隐藏图标。仅处理主用户下可编辑的普通渠道，不强制修改默认、会话、已关闭或受保护的渠道。
 
+### 工具箱配色统一
+
+深色磨砂模式使侧边栏应用条与视频、游戏工具箱的材质一致，可选择将普通侧边栏一并切换为深色磨砂。液态毛玻璃模式将视频与游戏工具箱的主卡片统一为侧边栏同款液态毛玻璃，普通侧边栏保留原有材质。
+
+### 状态栏信号电量合体
+
+整合双卡蜂窝信号、网络制式/Wi-Fi 与环形电量，默认关闭，须手动启用。提供四种风格：B1 镜像阶梯微柱、B2 同心弧形刻度、B3 渐进斜点 + 胶囊、B4 精工双层微胶囊。默认使用 B3、自适应配色和合并 Wi-Fi，也可切换常绿配色。
+
+支持整体缩放（85–120%），并可独立调节电量数字、网络制式、电量环与信号图标的粗细。拖动时实时预览，保存后同步至主状态栏、锁屏和控制中心，无需重启。兼容超级岛：系统为超级岛隐藏原电量槽时，聚合图标随之隐藏。
+
 ## 安装与使用
 
 ### 从独立模块迁移
@@ -54,7 +70,7 @@
 
 ### 主模块（LSPosed）
 
-1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.1.0-release.apk`。
+1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.2.0-release.apk`。
 2. 在 LSPosed 中启用 **MAGA**，勾选上表所列推荐作用域，重启设备。
 3. 在「模块」页检查激活状态与权限。需要写入系统设置时，可通过 Root 授权，或执行 `adb shell pm grant io.maga.hyperos android.permission.WRITE_SECURE_SETTINGS`。
 4. 进入相应功能页启用所需选项。若分页模糊未收到滑动信号，可在页面内开启滑动信号、重启小米壁纸并检查回执。通知功能开启后，请重新进入系统通知设置页。
@@ -62,14 +78,14 @@
 ### 平板配套模块（可选）
 
 1. 核对平板系统、架构与桌面版本，确保主模块已勾选系统框架（`android`）。桌面进程由配套模块接入，无需额外勾选 `com.miui.home`。
-2. 在 KernelSU 中安装并启用支持 API 3 的 Zygisk Next，再刷入同一发布页的 `MAGA-Home-HYOS-v1.1.0.zip`，重启设备。
+2. 在 KernelSU 中安装并启用支持 API 3 的 Zygisk Next，再刷入同一发布页的 `MAGA-Home-HYOS-v1.2.0.zip`，重启设备。
 3. 打开「模块 → 平板桌面」，确认 WMS 和 HYOS 均在线，并检查桌面版本支持状态。WMS 不可用时检查系统框架作用域；未收到 HYOS 心跳时检查配套模块及 Zygisk Next 是否启用。
 
 ## 配置与备份
 
-「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表。
+「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表，`toolboxTheme` 保存工具箱材质模式与普通侧边栏同步开关，`statusBarCluster` 保存状态栏合体的开关、样式和调节参数。
 
-- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，并合并置顶应用名单。
+- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，并合并置顶应用名单。工具箱与状态栏合体仅在「覆盖」且备份包含对应段时更新；缺少对应段时保留本地配置。
 - 旧版 `HyperBarOpt` 备份支持封装格式和裸配置，不替换壁纸与通知配置。
 - 备份不包含系统通知渠道对象。导入不会批量改写渠道重要程度。
 
@@ -79,10 +95,12 @@
 | `Settings.Global`：`maga_bar_config`、`maga_bar_runtime` | 应用策略、平板桌面配置及运行状态 |
 | `Settings.Secure`：`maga_notif_pin_enabled`、`maga_notif_importance_enabled` | 通知置顶与渠道重要程度修复开关 |
 | `Settings.Secure`：`maga_notif_pin_v1` | 按用户保存的置顶应用包名列表 |
+| `Settings.Global`：`maga_toolbox_mode`、`maga_toolbox_normal_sidebar` | 工具箱材质模式及普通侧边栏同步开关 |
+| `Settings.Global`：`maga_statusbar_cluster` | 状态栏合体配置（JSON） |
 
 ## 工程结构与构建
 
-主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`home/`、`notif/` 分别实现壁纸、平板桌面和通知功能；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
+主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`home/`、`notif/`、`toolbox/`、`statusbar/` 分别实现壁纸、平板桌面、通知、工具箱配色统一和状态栏信号电量合体；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
 
 ### APK 与单元测试
 
@@ -106,7 +124,7 @@ APK 输出到 `app/build/outputs/apk/`。Xposed API 82 仅用于编译。生产�
 .\hyos-home\build_hyos_module.ps1 -Sdk '<ANDROID_SDK_PATH>'
 ```
 
-脚本使用 Ninja 构建 ARM64 原生库，检查 `zn_module` 导出并生成 `dist/MAGA-Home-HYOS-v1.1.0.zip`。Zygisk Next API 3 所需的库位于包内 `lib/arm64-v8a.so`，不使用 `zygisk/` 目录。
+脚本使用 Ninja 构建 ARM64 原生库，检查 `zn_module` 导出并生成 `dist/MAGA-Home-HYOS-v1.2.0.zip`。Zygisk Next API 3 所需的库位于包内 `lib/arm64-v8a.so`，不使用 `zygisk/` 目录。
 
 ## 回滚与卸载
 

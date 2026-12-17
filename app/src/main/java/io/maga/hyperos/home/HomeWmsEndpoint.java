@@ -68,9 +68,10 @@ public final class HomeWmsEndpoint {
         out.writeInt(MAGIC); out.writeInt(VERSION);
         out.writeLong(s.revision()); out.writeInt(LEASE);
         out.writeBoolean(s.tablet()); out.writeInt(s.iconMode()); out.writeBoolean(s.folder());
+        out.writeInt(s.cornerRadiusDp()); out.writeInt(s.glass());
         out.writeLong(b.at()); out.writeInt(b.module()); out.writeInt(b.flags());
         out.writeInt(b.iconCode()); out.writeInt(b.folderCode());
-        return true;
+        return out.dataSize() == REPLY_BYTES;
     }
 
     private synchronized void start(Context c) {
@@ -85,13 +86,14 @@ public final class HomeWmsEndpoint {
                 boolean tablet = java.util.Arrays.asList(traits.split(",")).contains("tablet");
                 if (!tablet) { snapshot = new Snapshot(1,false,ICON_OFF,false); return; }
                 var observer = new ContentObserver(h) {
-                    long revision;
+                    final Runnable retry = () -> onChange(false);
                     @Override public void onChange(boolean self) {
+                        h.removeCallbacks(retry);
                         try {
                             var m = ConfigStore.read(c).model;
-                            snapshot = new Snapshot(++revision,true,m.tabletHomeBigSingleIcon,
-                                    m.tabletHomeHideBigIconTitle,m.tabletHomeFolderFreeResize);
-                        } catch (Exception e) { snapshot = null; Log.w("MagaHome","Config unavailable",e); }
+                            Snapshot next = Snapshot.update(snapshot, m);
+                            if (next != snapshot) snapshot = next;
+                        } catch (Exception e) { h.postDelayed(retry, 1000); Log.w("MagaHome","Config unavailable",e); }
                     }
                 };
                 c.getContentResolver().registerContentObserver(ConfigStore.CONFIG_URI,false,observer);

@@ -17,4 +17,18 @@
     <string name="tablet_home_icon_reload">更改图标大小或标题显示方式后，下次桌面重新加载或屏幕旋转时生效。</string>
     <string name="tablet_home_folder_hint">双指捏合或长按桌面空白处进入编辑模式，再拖动文件夹角部手柄。支持 1×1 / 2×1 / 1×2 / 2×2 / 4×2；未拖动时，已有的 1×1 文件夹仍占 1 格。</string>
     <string name="tablet_home_reset">重置配置</string>
+    <string name="tablet_home_glass">应用图标玻璃质感边框</string>
+    <string name="tablet_home_glass_hint">仅用于放大的桌面单应用图标，更改后请重启桌面。</string>
+    <string name="frosted">磨砂微透</string>
+    <string name="folder_frame">文件夹玻璃框</string>
+    <string name="crisp_rim">精致玻璃描边</string>
+    <string name="frosted_hint">图标满格并轻度通透，白底图标也能呈现原生定向高光。</string>
+    <string name="folder_frame_hint">套用文件夹同款毛玻璃底座，图标缩小居中，露出宽幅玻璃边框。</string>
+    <string name="crisp_rim_hint">保留图标原色与不透明度，外沿勾勒纤细的液态玻璃边框。</string>
+    <string name="tablet_home_corner">统一圆角大小</string>
+    <string name="tablet_home_corner_hint">统一大文件夹、小文件夹与桌面单应用图标的圆角半径，修改后下次桌面重载或旋转生效</string>
+    <string name="tablet_home_dp">%1$d dp</string>
+    <string name="tablet_home_version_hint">请确认 WMS 与 HYOS 均已更新至协议 v2 并重启</string>
+    <string name="statusbar_cluster_enable">启用状态栏信号电量合体</string>
+    <string name="statusbar_cluster_scope">在 LSPosed 中勾选「系统界面」com.android.systemui。模块加载后，桌面与应用内的主状态栏、锁屏状态栏及控制中心同步更新；关闭后各处恢复原生图标。</string>
 </resources>

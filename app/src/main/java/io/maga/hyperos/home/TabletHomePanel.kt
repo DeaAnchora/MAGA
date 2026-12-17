@@ -1,6 +1,7 @@
 package io.maga.hyperos.home
 
 import android.app.Activity
+import com.google.android.material.slider.Slider
 import android.os.*
 import android.view.Gravity
 import android.view.View
@@ -25,11 +26,47 @@ class TabletHomePanel(private val host: Activity, private val ui: MagaStyle) {
     private var active = false
     private var writing = false
     private val icon: HyperSwitch
+    private val glass: HyperSwitch
+    private val unified: HyperSwitch
+    private val label = ui.note(host.getString(R.string.tablet_home_dp, 24))
+    private var dragging = false
+    private val radius = Slider(host).apply {
+        valueFrom = 10f; valueTo = 36f; stepSize = 1f; value = 24f
+        isEnabled = false
+        contentDescription = host.getString(R.string.tablet_home_corner)
+        addOnChangeListener { _, v, user ->
+            label.text = host.getString(R.string.tablet_home_dp, v.toInt())
+            if (user && !dragging) save(null, null, dp = v.toInt())
+        }
+        addOnSliderTouchListener(object : Slider.OnSliderTouchListener {
+            override fun onStartTrackingTouch(slider: Slider) { dragging = true }
+            override fun onStopTrackingTouch(slider: Slider) {
+                dragging = false
+                save(null, null, dp = slider.value.toInt())
+            }
+        })
+    }
     private val folder: HyperSwitch
     private val titleMode = RadioGroup(host).apply { visibility = View.GONE }
     private val keepTitle = titleChoice(R.string.tablet_home_title_keep)
     private val hideTitle = titleChoice(R.string.tablet_home_title_hide)
-    private val reset = ui.button(host.getString(R.string.tablet_home_reset), ui.errorSoft, ui.errorText) { save(false, false, false) }
+    private val styles = com.google.android.material.chip.ChipGroup(host).apply {
+        isSingleSelection = true
+        isSelectionRequired = true
+        visibility = View.GONE
+    }
+    private val choices = listOf(R.string.frosted, R.string.folder_frame, R.string.crisp_rim).mapIndexed { i, label ->
+        com.google.android.material.chip.Chip(host).apply {
+            id = View.generateViewId()
+            setText(label)
+            isCheckable = true
+            setOnClickListener { save(null, null, style = i + 1) }
+            styles.addView(this)
+        }
+    }
+    private val description = ui.note("").apply { visibility = View.GONE }
+    private val hints = intArrayOf(R.string.frosted_hint, R.string.folder_frame_hint, R.string.crisp_rim_hint)
+    private val reset = ui.button(host.getString(R.string.tablet_home_reset), ui.errorSoft, ui.errorText) { save(false, false, false, false, 24, false, 1) }
 
     init {
         with(ui.card(root, 0)) {
@@ -44,6 +81,13 @@ class TabletHomePanel(private val host: Activity, private val ui: MagaStyle) {
         hideTitle.setOnClickListener { save(null, null, true) }
         ui.stack(iconCard, titleMode, 8)
         ui.stack(iconCard, ui.note(host.getString(R.string.tablet_home_icon_reload)), 4)
+        glass = option(iconCard, R.string.tablet_home_glass, R.string.tablet_home_glass_hint) { save(null, null, rim = it) }
+        ui.stack(iconCard, styles, 8)
+        ui.stack(iconCard, description, 4)
+        val cornerCard = ui.card(root)
+        unified = option(cornerCard, R.string.tablet_home_corner, R.string.tablet_home_corner_hint) { save(null, null, corner = it) }
+        ui.stack(cornerCard, label, 8)
+        ui.stack(cornerCard, radius, 4)
         folder = option(ui.card(root), R.string.tablet_home_folder, R.string.tablet_home_folder_hint) { save(null, it) }
         ui.stack(root, reset, 12)
         reset.isEnabled = false
@@ -67,13 +111,16 @@ class TabletHomePanel(private val host: Activity, private val ui: MagaStyle) {
         return switch
     }
 
-    private fun save(big: Boolean?, resize: Boolean?, hide: Boolean? = null) {
+    private fun save(big: Boolean?, resize: Boolean?, hide: Boolean? = null,
+                     corner: Boolean? = null, dp: Int? = null, rim: Boolean? = null, style: Int? = null) {
         if (writing) return
         writing = true
+        choices.forEach { it.isEnabled = false }
+        glass.isEnabled = false; unified.isEnabled = false; radius.isEnabled = false
         icon.isEnabled = false; folder.isEnabled = false; reset.isEnabled = false
         keepTitle.isEnabled = false; hideTitle.isEnabled = false
         ConfigStore.APP_WRITER.execute {
-            val ok = runCatching { ConfigStore.updateTabletHome(host, big, resize, hide) }.getOrDefault(false)
+            val ok = runCatching { ConfigStore.updateTabletHome(host, big, resize, hide, corner, dp, rim, style) }.getOrDefault(false)
             main.post {
                 writing = false
                 if (active) {
@@ -97,15 +144,28 @@ class TabletHomePanel(private val host: Activity, private val ui: MagaStyle) {
                 main.post {
                     if (!active || ticket != generation) return@post
                     status.text = result?.second ?: "设备类型：未知\nWMS：不可用，请检查系统框架作用域\nHYOS：无法查询"
-                    if (!writing) {
+                    if (!writing && !dragging) {
                         icon.setChecked(m?.tabletHomeBigSingleIcon == true)
                         folder.setChecked(m?.tabletHomeFolderFreeResize == true)
                         icon.isEnabled = result?.first == true && m != null
                         folder.isEnabled = icon.isEnabled
+                        glass.isEnabled = icon.isEnabled && m?.tabletHomeBigSingleIcon == true
+                        glass.setChecked(m?.tabletHomeIconGlassBorder == true && m.tabletHomeBigSingleIcon)
+                        styles.visibility = if (m?.tabletHomeIconGlassBorder == true && m.tabletHomeBigSingleIcon) View.VISIBLE else View.GONE
+                        description.visibility = styles.visibility
+                        val selected = (m?.tabletHomeIconGlassStyle ?: 1) - 1
+                        choices.forEach { it.isEnabled = glass.isEnabled }
+                        styles.check(choices[selected].id)
+                        description.setText(hints[selected])
+                        unified.isEnabled = icon.isEnabled
+                        unified.setChecked(m?.tabletHomeUnifiedCornerEnabled == true)
+                        radius.isEnabled = icon.isEnabled && m?.tabletHomeUnifiedCornerEnabled == true
+                        radius.value = (m?.tabletHomeCornerRadiusDp ?: 24).toFloat()
                         titleMode.visibility = if (m?.tabletHomeBigSingleIcon == true) View.VISIBLE else View.GONE
                         titleMode.check(if (m?.tabletHomeHideBigIconTitle == true) hideTitle.id else keepTitle.id)
                         keepTitle.isEnabled = icon.isEnabled; hideTitle.isEnabled = icon.isEnabled
-                        reset.isEnabled = m?.let { it.tabletHomeBigSingleIcon || it.tabletHomeFolderFreeResize || it.tabletHomeHideBigIconTitle } == true
+                        reset.isEnabled = m?.let { it.tabletHomeBigSingleIcon || it.tabletHomeFolderFreeResize || it.tabletHomeHideBigIconTitle ||
+                                it.tabletHomeUnifiedCornerEnabled || it.tabletHomeCornerRadiusDp != 24 || it.tabletHomeIconGlassBorder || it.tabletHomeIconGlassStyle != 1 } == true
                     }
                     main.postDelayed(this, 1500)
                 }
@@ -120,13 +180,15 @@ class TabletHomePanel(private val host: Activity, private val ui: MagaStyle) {
         val reply = Parcel.obtain()
         try {
             request.writeInterfaceToken(TOKEN); request.writeInt(MAGIC); request.writeInt(VERSION)
-            check(binder.transact(QUERY, request, reply, 0))
-            check(reply.dataAvail() == 56 && reply.readInt() == MAGIC && reply.readInt() == VERSION)
+            if (!binder.transact(QUERY, request, reply, 0) || reply.dataAvail() != REPLY_BYTES ||
+                reply.readInt() != MAGIC || reply.readInt() != VERSION)
+                return false to ("WMS：不可用或协议不匹配\n" + host.getString(R.string.tablet_home_version_hint))
             val revision = reply.readLong()
             check(reply.readInt() == LEASE)
             val tablet = reply.readBoolean()
             val a = reply.readInt(); val b = reply.readBoolean()
-            check(validIconMode(a))
+            val dp = reply.readInt(); val rim = reply.readInt()
+            check(validIconMode(a) && (dp == 0 || dp in 10..36) && rim in 0..3 && (rim == 0 || tablet && a != ICON_OFF))
             val beat = Beat(reply.readLong(), reply.readInt(), reply.readInt(), reply.readInt(), reply.readInt())
             val v = beat.module()
             fun flag(mask: Int) = beat.flags() and mask != 0
@@ -147,8 +209,9 @@ class TabletHomePanel(private val host: Activity, private val ui: MagaStyle) {
                 append("设备：${if (tablet) "平板" else "非平板"}\nWMS：在线 · 修订 $revision\nHYOS：")
                 if (!tablet) append("不适用")
                 else if (!beat.online(SystemClock.elapsedRealtime())) {
-                    append("未收到有效心跳\n如未安装，请在 KernelSU 中刷入配套的 MAGA-Home-HYOS-v1.1.0.zip，启用 Zygisk Next 后重启。")
+                    append(host.getString(R.string.tablet_home_version_hint) + "\n未收到有效心跳\n如未安装，请在 KernelSU 中刷入配套的 MAGA-Home-HYOS-v1.2.0.zip，启用 Zygisk Next 后重启。")
                 } else {
+                    if (v < 10200) append(host.getString(R.string.tablet_home_version_hint) + "\n")
                     append("在线 v${v/10000}.${v/100%100}.${v%100}")
                     append(if (flag(1)) " · 支持" else " · 未确认支持")
                     append(if (flag(2)) " · 已命中" else " · 未命中")

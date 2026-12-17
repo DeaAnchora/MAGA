@@ -79,10 +79,15 @@ public final class ConfigStore {
         return rootCommand("settings put global " + KEY_CONFIG + " " + shellQuote(json), 20);
     }
     // Null leaves the corresponding setting intact under the same lock as scanner updates.
-    public static boolean updateTabletHome(Context c, Boolean big, Boolean resize, Boolean hideTitle) {
+    public static boolean updateTabletHome(Context c, Boolean big, Boolean resize, Boolean hideTitle,
+                                           Boolean unified, Integer radius, Boolean glass, Integer style) {
         return mutate(c, m -> m.tabletHome(big != null ? big : m.tabletHomeBigSingleIcon,
                 resize != null ? resize : m.tabletHomeFolderFreeResize,
-                hideTitle != null ? hideTitle : m.tabletHomeHideBigIconTitle));
+                hideTitle != null ? hideTitle : m.tabletHomeHideBigIconTitle,
+                unified != null ? unified : m.tabletHomeUnifiedCornerEnabled,
+                radius != null ? radius : m.tabletHomeCornerRadiusDp,
+                glass != null ? glass : m.tabletHomeIconGlassBorder,
+                style != null ? style : m.tabletHomeIconGlassStyle));
     }
 
     public static boolean write(Context c, ConfigModel config) { return mutate(c, ignored -> config); }

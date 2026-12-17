@@ -773,3 +773,324 @@ begin commit,1
 90: restore
     stur x1,[x0,#39]
     finish commit
+
+// Q16.16 dp, including a defensive range check across concurrent config updates.
+.macro radius reg
+    ldr w12,[x8,#52]
+    cbz w12,90f
+    mov w13,#0x80000
+    cmp w12,w13
+    csel w12,w13,w12,lo
+    mov w13,#0x300000
+    cmp w12,w13
+    csel w12,w13,w12,hi
+    ucvtf \reg,w12,#16
+.endm
+.macro ratio reg
+    radius \reg
+    mov w13,#100
+    ucvtf d30,w13
+    tbz w9,#0,1f
+    ldr w12,[x8,#16]
+    cbz w12,1f
+    ucvtf d30,w12,#16
+1:  fdiv \reg,\reg,d30
+    mov w12,#48
+    mov w13,#100
+    ucvtf d29,w12
+    ucvtf d30,w13
+    fdiv d29,d29,d30
+    fmin \reg,\reg,d29
+.endm
+
+// Only styles 2 and 3 use the folder frame.
+.macro frame_style
+    tbz w9,#4,90f
+    ldr w12,[x8,#116]
+    sub w12,w12,#1
+    cmp w12,#2
+    b.hi 90f
+.endm
+.macro foreground_light
+    ldr w12,[x8,#116]
+    tbz w12,#0,90f // 1 or 3
+.endm
+begin folder_radius,3
+    ldr x10,[x29,#8]
+    ldr x11,[x8,#24]
+    sub x10,x10,x11
+    adr x11,2f
+    mov w12,#16
+    lsr x13,x10,#32
+    cbnz x13,90f
+1:  ldr w13,[x11],#4
+    cmp w10,w13
+    b.eq 3f
+    subs w12,w12,#1
+    b.ne 1b
+    frame_style
+    mov w13,#0x1568
+    movk w13,#0x171,lsl #16
+    cmp w10,w13
+    b.eq 3f
+    mov w13,#0x830c
+    movk w13,#0x19e,lsl #16
+    cmp w10,w13
+    b.ne 90f
+    b 3f
+2:  .word 0xa68ae4, 0xa69d4c, 0xa69ddc, 0xa6ae64, 0xb61448, 0x106f5d0, 0x1a79e50, 0x1cee9b0, 0x16f01bc, 0x16f05c4, 0x16f05d0, 0xb5da60, 0x13a8a80, 0x1bffcd8, 0x1d450dc, 0x1d7f98c
+3:  ldr w10,[x8,#72]
+    cbnz w10,4f
+    fcvtzu w10,d0,#16
+    str w10,[x8,#72]
+4:  radius d0
+    count 56
+90: restore
+    mov x15,x29
+    finish folder_radius
+
+// Preserve the stock isDefaultTheme branch and custom mask path.
+begin icon_radius,3
+    ratio d31
+    fmul d1,d2,d31
+    count 60
+    restore
+    b 98f
+90: restore
+    fdiv d1,d3,d0
+    finish icon_radius
+
+// Painter frame: Size at FP-32; c54b1c/c54b38 use tagged +7/+15.
+// Size is a proxy, not a container id. Reject missing or small samples.
+.macro match_paint frame
+    tbz w9,#0,90f
+    ldr x11,[x8,#16]
+    lsr x12,x11,#32
+    mov w13,#0x480000 // 72 dp
+    cmp w11,w13
+    b.lo 90f
+    cmp w12,w13
+    b.lo 90f
+    ldur x10,[\frame,#-32]
+    fmov d29,#4.0
+    ucvtf d30,w11,#16
+    ldur d31,[x10,#7]
+    fabd d31,d31,d30
+    fcmp d31,d29
+    b.hi 90f
+    ucvtf d30,w12,#16
+    ldur d31,[x10,#15]
+    fabd d31,d31,d30
+    fcmp d31,d29
+    b.hi 90f
+.endm
+.macro paint_parent lo
+    ldp x14,x10,[x29]
+    ldr x11,[x8,#24]
+    sub x10,x10,x11
+    mov x11,#\lo
+    movk x11,#0xc5,lsl #16
+    cmp x10,x11
+    b.ne 90f
+    match_paint x14
+.endm
+
+// Dart true (bit 4 clear) selects plain Paint; extended is the taken branch.
+.macro paint_dimension field,last,peak
+    ldur d31,[x10,#\field]
+    fcvtzu w11,d31,#16
+    str w11,[x8,#\last]
+    add x16,x8,#\peak
+71: ldxr w12,[x16]
+    cmp w11,w12
+    b.ls 72f
+    stxr w14,w11,[x16]
+    cbnz w14,71b
+    b 73f
+72: clrex
+73:
+.endm
+begin glass_path,4
+    foreground_light
+    ldur x10,[x29,#-32]
+    object w10,90f
+    count 80
+    paint_dimension 7,84,92
+    paint_dimension 15,88,96
+    ubfx w10,w4,#4,#1
+    eor w10,w10,#1
+    ldur w11,[x1,#0x1f]
+    cmp w11,w22
+    cset w11,ne
+    str w10,[x8,#100]
+    str w11,[x8,#104]
+    orr w17,w10,w11,lsl #1
+    str w17,[x8,#76]
+    match_paint x29
+    orr w10,w17,#8
+    str w10,[x8,#76] // matched=8, plain=1, has token=2
+    b 1f
+90: tbz w4,#4,2f
+1:  restore
+    b 98f+4
+2:  restore
+    finish glass_path
+
+// Observe only: replay the original TBZ after restoring all scratch state.
+begin need_light,4
+    tbnz w0,#4,1f
+    count 108 // Dart true
+    b 90f
+1:  count 112 // Dart false
+90: restore
+    tbz w0,#4,98f+4
+    finish need_light
+
+// Override only this return from isHighLightEnabled, before saving x0.
+begin glass_light,4
+    foreground_light
+    paint_parent 0x4a08
+    add x0,x22,#0x20
+90: restore
+    stur x0,[x29,#-24]
+    finish glass_light
+
+// applyTo reads a valid stroke token at config+a3 even for PP[80798].
+// Force the argument, not the shared config. No raw Dart references retained.
+begin glass_apply,4
+    foreground_light
+    paint_parent 0x4a34
+    ldr w10,[x8,#76]
+    tbz w2,#4,1f
+    orr w10,w10,#4 // incoming config disabled
+    str w10,[x8,#76]
+1:  add x2,x22,#0x20
+    count 64
+90: restore
+    ldur d0,[x0,#0xb]
+    finish glass_apply
+
+// PP[41ef8] also multiplies shortcut dimension at 18f28d8 (ratio).
+begin glass_radius,4
+    foreground_light
+    match_paint x29
+    fcvtzu w10,d0,#16
+    str w10,[x8,#68]
+    tbz w9,#3,90f
+    ratio d0
+90: restore
+    fcvt s1,d0
+    finish glass_radius
+
+// FP-8 is overwritten at 19e88dc and 19e8944. Re-read the closure
+// argument and its context exactly as at 19e873c, including after GC.
+.macro desktop_frame
+    frame_style
+    ldr x13,[x29,#0x10]
+    ldur w13,[x13,#0x17]
+    expand x13,w13
+    ldur w13,[x13,#0xf]
+    expand x13,w13
+    ldur w13,[x13,#0x2b]
+    expand x13,w13
+    shortcut x13
+.endm
+begin bg_show,4
+    desktop_frame
+    add x0,x22,#0x20
+    count 120
+90: restore
+    mov x2,x0
+    finish bg_show
+
+.macro steady name,src
+begin \name,4
+    desktop_frame
+    fmov d0,#1.0
+    restore
+    b 98f
+90: restore
+    ldur d0,[\src,#7]
+    finish \name
+.endm
+steady bg_scale,x0
+steady bg_opacity,x1
+
+// FP-0x18 is the receiver reloaded at 19e8df0 after allocation.
+// Never cache a Dart pointer across calls. FP-8 is reused for the child.
+.macro drop_target
+    frame_style
+    mov w13,w12 // zero-based style; shortcut clobbers x12
+    ldur x10,[x29,#-0x18]
+    ldur w10,[x10,#0x2b]
+    expand x10,w10
+    shortcut x10
+.endm
+begin drop_keep,4
+    drop_target
+    tbnz w0,#4,1f
+    count 128
+1:  restore
+    b 98f+4
+90: restore
+    tbnz w0,#4,98f+4
+    finish drop_keep
+
+// Store exact IEEE-754 constants without touching d0 or FP rounding state.
+.macro store_double bits,offset
+    movz x11,#(\bits & 0xffff)
+    movk x11,#((\bits >> 16) & 0xffff),lsl #16
+    movk x11,#((\bits >> 32) & 0xffff),lsl #32
+    movk x11,#((\bits >> 48) & 0xffff),lsl #48
+    stur x11,[x0,#\offset]
+.endm
+begin drop_opacity,4
+    drop_target
+    cbnz w13,90f
+    store_double 0x3fe7ae147ae147ae,0xf // 0.74
+    count 132
+    b 1f
+90: stur d0,[x0,#0xf]
+1:  restore
+    finish drop_opacity
+
+begin drop_scale,4
+    drop_target
+    cbz w13,3f // full bleed: leave native matrix untouched
+    cmp w13,#1
+    b.ne 2f
+    store_double 0x3feae147ae147ae1,0x1b // 0.84
+    b 1f
+2:  store_double 0x3fed70a3d70a3d71,0x1b // 0.92
+1:  // Explicit T*S bypasses scalar scale; keep native translation.
+    ldur x10,[x29,#-0x10]
+    ldur w10,[x10,#7]
+    add x10,x10,x28,lsl #32
+    fmov d30,x11
+    ldur d31,[x10,#0x17]
+    fmul d31,d31,d30
+    stur d31,[x10,#0x17]
+    ldur d31,[x10,#0x3f]
+    fmul d31,d31,d30
+    stur d31,[x10,#0x3f]
+    b 5f
+3:  stur d0,[x0,#0x1b]
+5:  count 124
+    b 4f
+90: stur d0,[x0,#0x1b]
+4:  restore
+    finish drop_scale
+
+// Same canonical Alignment.center as AnimatedSwitcher.defaultLayoutBuilder
+// (0x1441484). RenderHyperTransform uses actual RenderBox.size even for
+// raw matrices. No cached Dart pointer, guessed icon dimensions or origin.
+begin drop_alignment,4
+    drop_target
+    cbz w13,90f
+    add x10,x27,#8,lsl #12
+    ldr x10,[x10,#0x3c8]
+    stur w10,[x0,#0x33]
+    b 1f
+90: stur w1,[x0,#0x33]
+1:  restore
+    finish drop_alignment

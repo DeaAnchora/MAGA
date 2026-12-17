@@ -17,7 +17,8 @@ public final class ConfigBackup {
     public static final int MAX_BACKUP_BYTES = 2 * 1024 * 1024;
     private static final String[] CONFIG_KEYS = {"schemaVersion", "enabled", "autoEnabled",
             "fallbackModeWithoutA11y", "imeRestore", "manualModes", "autoCache",
-            "tabletHomeBigSingleIcon", "tabletHomeFolderFreeResize", "tabletHomeHideBigIconTitle"};
+            "tabletHomeBigSingleIcon", "tabletHomeFolderFreeResize", "tabletHomeHideBigIconTitle",
+            "tabletHomeUnifiedCornerEnabled", "tabletHomeCornerRadiusDp", "tabletHomeIconGlassBorder", "tabletHomeIconGlassStyle"};
     private static final DateTimeFormatter FILE_DATE = DateTimeFormatter.ofPattern("uuuuMMdd-HHmm", Locale.ROOT);
     private static final String TOO_LARGE = "备份文件超过 2 MB";
 
@@ -87,6 +88,16 @@ public final class ConfigBackup {
         return new ParsedBackup(ConfigModel.fromJsonObject(config), version, appVersion, exportedAt, wrapped);
     }
 
+    // toolboxTheme belongs to the MAGA envelope, not the legacy HyperBar model.
+    static io.maga.hyperos.toolbox.ToolboxThemeStore.Config toolboxTheme(JSONObject root) {
+        if (!root.has("toolboxTheme")) return null;
+        JSONObject section = root.optJSONObject("toolboxTheme");
+        if (section == null || !(section.opt("mode") instanceof Integer mode) || mode < 0 || mode > 2
+                || !(section.opt("normalSidebar") instanceof Boolean sidebar))
+            throw badType("toolboxTheme", "模式 0–2 和布尔型 normalSidebar");
+        return new io.maga.hyperos.toolbox.ToolboxThemeStore.Config(mode, sidebar);
+    }
+
     static void checkSyntax(String raw) { new JsonSyntax(raw).check(); }
     private static void checkSize(String raw) {
         if (raw.length() > MAX_BACKUP_BYTES || raw.getBytes(StandardCharsets.UTF_8).length > MAX_BACKUP_BYTES) {
@@ -99,6 +110,13 @@ public final class ConfigBackup {
     }
 
     private static void validateAppData(JSONObject config) {
+        for (String key : new String[]{"tabletHomeUnifiedCornerEnabled", "tabletHomeIconGlassBorder"}) {
+            if (config.has(key) && !(config.opt(key) instanceof Boolean)) throw badType(key, "布尔值");
+        }
+        if (config.has("tabletHomeIconGlassStyle") && !isInteger(config.opt("tabletHomeIconGlassStyle")))
+            throw badType("tabletHomeIconGlassStyle", "??");
+        if (config.has("tabletHomeCornerRadiusDp") && !isInteger(config.opt("tabletHomeCornerRadiusDp")))
+            throw badType("tabletHomeCornerRadiusDp", "整数");
         JSONObject manual = config.optJSONObject("manualModes");
         if (manual == null && config.has("manualModes")) throw badType("manualModes", "JSON 对象");
         if (manual != null) manual.keys().forEachRemaining(pkg -> {

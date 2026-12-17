@@ -15,6 +15,11 @@ public final class MagaHookEntry implements IXposedHookLoadPackage {
     }
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         ClassLoader cl=p.classLoader;
+        if ("com.miui.securitycenter".equals(p.packageName)) {
+            if ("com.miui.securitycenter:ui".equals(p.processName))
+                attach("toolbox-theme", () -> new io.maga.hyperos.toolbox.ToolboxThemeHooks(cl));
+            return;
+        }
         if(!p.packageName.equals(p.processName) && !("android".equals(p.packageName) && "system_server".equals(p.processName)))return;
         switch(p.packageName) {
             case "android" -> {
@@ -23,7 +28,11 @@ public final class MagaHookEntry implements IXposedHookLoadPackage {
                 attach("pageblur-wm", () -> new PageBlurFrameworkHooks(cl));
             }
             case "io.maga.hyperos" -> attach("self",()->XposedBridge.hookMethod(Reflect.method(cl.loadClass("io.maga.hyperos.core.MagaModuleProbe"),"isSelfHooked"),XC_MethodReplacement.returnConstant(true)));
-            case "com.android.systemui" -> {attach("bar-ui",()->new SystemUiHooks(cl));attach("notif-ui",()->new NotifPrioritySystemUiHooks(cl));}
+            case "com.android.systemui" -> {
+                attach("bar-ui", () -> new SystemUiHooks(cl));
+                attach("notif-ui", () -> new NotifPrioritySystemUiHooks(cl));
+                attach("statusbar-cluster", () -> new io.maga.hyperos.statusbar.StatusBarClusterHooks(cl));
+            }
             case "com.android.settings" -> attach("notif-settings",()->new NotifPrioritySettingsHooks(cl));
             case "com.miui.miwallpaper" -> attach("wallpaper",()->new io.maga.hyperos.pageblur.xposed.PageBlurMainHook().handleLoadPackage(p));
         }

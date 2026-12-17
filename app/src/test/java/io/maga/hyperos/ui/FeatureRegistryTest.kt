@@ -8,7 +8,7 @@ class FeatureRegistryTest {
     private val defaults = FeatureRegistry.features
 
     @Test fun registersOnlyRealModulesWithIconsAndScopes() {
-        assertEquals(listOf("wallpaper_blur", "tablet_home", "hyper_bar", "notif_priority"), defaults.map { it.id })
+        assertEquals(listOf("wallpaper_blur", "tablet_home", "toolbox_theme", "hyper_bar", "notif_priority", "statusbar_cluster"), defaults.map { it.id })
         assertTrue(defaults.all { it.iconRes != 0 && it.scopes.isNotEmpty() })
     }
 
@@ -16,7 +16,7 @@ class FeatureRegistryTest {
         val extra = defaults.first().copy(id = "another_wallpaper")
         val result = FeatureRegistry.filterAndGroup(defaults.reversed() + extra, "   ")
         assertEquals(FeatureCategory.entries.toList(), result.map { it.category })
-        assertEquals(listOf("tablet_home", "wallpaper_blur", "another_wallpaper"), result.first().features.map { it.id })
+        assertEquals(listOf("toolbox_theme", "tablet_home", "wallpaper_blur", "another_wallpaper"), result.first().features.map { it.id })
     }
 
     @Test fun matchesTitleSubtitleAndCategory() {
@@ -27,7 +27,7 @@ class FeatureRegistryTest {
 
     @Test fun matchesKeywordsAndScopesIgnoringCase() {
         assertEquals(listOf("hyper_bar"), matches("  hYpErBaR ").map { it.id })
-        assertEquals(listOf("hyper_bar", "notif_priority"), matches("COM.ANDROID.SYSTEMUI").map { it.id })
+        assertEquals(listOf("hyper_bar", "notif_priority", "statusbar_cluster"), matches("COM.ANDROID.SYSTEMUI").map { it.id })
     }
 
     @Test fun omitsEmptySectionsAndHandlesNoMatches() {
@@ -36,5 +36,21 @@ class FeatureRegistryTest {
         assertEquals(1, FeatureRegistry.filterAndGroup(defaults, "小米壁纸").size)
     }
 
+    @Test fun toolboxKeywordsAndCategory() {
+        for (query in listOf("视频工具箱","游戏工具箱","侧边栏","毛玻璃","安全中心","TOOLBOX","dock","com.miui.securitycenter")) {
+            val feature=matches(query).single()
+            assertEquals(FeatureRegistry.TOOLBOX_THEME,feature.id)
+            assertEquals(FeatureCategory.DESKTOP_VISUAL,feature.category)
+            assertEquals(listOf("com.miui.securitycenter"),feature.scopes)
+        }
+    }
+    @Test fun clusterSearchAndScope() {
+        for (keyword in listOf("状态栏信号电量合体", "双卡", "b1", "B2", "B3", "b4")) {
+            val entry = matches(keyword).single()
+            assertEquals(FeatureRegistry.STATUSBAR_CLUSTER, entry.id)
+            assertEquals(FeatureCategory.NOTIFICATION_STATUS, entry.category)
+            assertEquals(listOf("com.android.systemui"), entry.scopes)
+        }
+    }
     private fun matches(query: String) = FeatureRegistry.filterAndGroup(defaults, query).flatMap { it.features }
 }

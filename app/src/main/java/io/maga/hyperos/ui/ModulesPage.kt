@@ -170,6 +170,10 @@ internal class ModulesPage(
                 Live(if (it.enabled) Status.ON else Status.OFF,
                     "${it.configuredPages} 页 · ${it.pageBlurStates.count { state -> state == '1' }} 页模糊 · 最大半径 ${it.maxRadius}")
             },
+            FeatureRegistry.TOOLBOX_THEME to runCatching {
+                val theme = io.maga.hyperos.toolbox.ToolboxThemeStore.read(context)
+                Live(if (theme.mode() == 0) Status.OFF else Status.ON, theme.label())
+            }.getOrNull(),
             FeatureRegistry.TABLET_HOME to bar?.let {
                 val count = listOf(it.tabletHomeBigSingleIcon, it.tabletHomeFolderFreeResize).count { on -> on }
                 Live(when (count) { 2 -> Status.ON; 1 -> Status.PARTIAL; else -> Status.OFF }, "已配置 $count / 2 项 · 需 HYOS 模块")
@@ -179,6 +183,10 @@ internal class ModulesPage(
                     else "手动 ${it.manualModes.size} 项 · 自动扫描 ${it.autoCache.size} 项")
             },
             FeatureRegistry.NOTIF_PRIORITY to priority,
+            FeatureRegistry.STATUSBAR_CLUSTER to runCatching {
+                val cluster = io.maga.hyperos.statusbar.StatusBarClusterStore.read(context)
+                Live(if (cluster.enabled) Status.ON else Status.OFF, "${cluster.style.label} · ${cluster.scalePercent}%")
+            }.getOrNull(),
         ))
     }
 

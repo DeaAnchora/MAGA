@@ -9,12 +9,53 @@
 #include <unistd.h>
 #include <sys/mman.h>
 #include <vector>
+#include <link.h>
 
 #ifndef MAP_FIXED_NOREPLACE
 #define MAP_FIXED_NOREPLACE 0x100000
 #endif
 
 namespace {
+// Single installer, immutable after release publication. Only the first word
+// of each site is replaced. No allocation or logging from the replacement.
+uintptr_t protected_pages[128];
+size_t granule;
+std::atomic<unsigned> published{};
+static_assert(std::atomic<unsigned>::is_always_lock_free);
+using Advice=int(*)(void*,size_t,int);
+std::atomic<Advice> original{::madvise};
+static_assert(std::atomic<Advice>::is_always_lock_free);
+int hook_madvise(void* addr,size_t len,int advice) {
+    const auto call=original.load(std::memory_order_acquire);
+    const unsigned n=published.load(std::memory_order_acquire);
+    if (!n || !len || (advice!=MADV_DONTNEED && advice!=MADV_REMOVE))
+        return call(addr,len,advice);
+    uintptr_t cursor=reinterpret_cast<uintptr_t>(addr);
+    const auto mask=granule-1;
+    if ((cursor&mask) || len>UINTPTR_MAX-mask-cursor) return call(addr,len,advice);
+    const auto end=(cursor+len+mask)&~mask;
+    bool split=false;
+    for (unsigned i=0;i<n;++i) {
+        const auto p=protected_pages[i];
+        if (p>=end) break;
+        if (p<cursor) continue;
+        if (!split && advice==MADV_DONTNEED)
+            state.madvise_guarded.fetch_add(1,std::memory_order_relaxed);
+        split=true;
+        if (cursor<p && call(reinterpret_cast<void*>(cursor),p-cursor,advice)) return -1;
+        cursor=p+granule;
+    }
+    if (!split) return call(addr,len,advice);
+    return cursor==end ? 0 : call(reinterpret_cast<void*>(cursor),end-cursor,advice);
+}
+int find_engine(dl_phdr_info* info,size_t,void* out) {
+    if (!info->dlpi_name) return 0;
+    const char* slash=strrchr(info->dlpi_name,'/');
+    if (strcmp(slash?slash+1:info->dlpi_name,"libhyper_os_flutter.so")) return 0;
+    *static_cast<void**>(out)=reinterpret_cast<void*>(info->dlpi_addr);
+    return 1;
+}
+
 uint32_t branch(uintptr_t from,uintptr_t to) {
     auto delta=static_cast<intptr_t>(to-from);
     if ((delta&3) || delta<-(1<<27) || delta>=(1<<27)) return 0;
@@ -24,6 +65,7 @@ void flush(uintptr_t p,size_t size) {
     __builtin___clear_cache(reinterpret_cast<char*>(p),reinterpret_cast<char*>(p+size));
 }
 struct Patch { uint32_t *target, original, jump; };
+std::vector<Patch> installed;
 
 void release(void* ptr,size_t bytes) {
     if (munmap(ptr,bytes)) LOG("pool munmap failed pool=%p err=%d",ptr,errno);
@@ -91,6 +133,41 @@ uintptr_t allocate_pool(uintptr_t bias,std::span<const Site> sites,size_t page,s
 }
 }
 
+int prepare_guard() {
+    static bool attached=false;
+    if (attached) return 0;
+    void* base=nullptr;
+    dl_iterate_phdr(find_engine,&base);
+    if (!base) {
+        static bool warned=false;
+        if (!warned) LOG("waiting for libhyper_os_flutter.so before install");
+        warned=true;
+        return EAGAIN;
+    }
+    void* prev=nullptr;
+    const int rc=hook_engine_plt(base,reinterpret_cast<void*>(hook_madvise),&prev);
+    LOG("madvise pltHook base=%p rc=%d original=%p",base,rc,prev);
+    if (rc || !prev || prev==reinterpret_cast<void*>(hook_madvise)) return EINVAL;
+    original.store(reinterpret_cast<Advice>(prev),std::memory_order_release);
+    attached=true;
+    return 0;
+}
+
+bool patches_intact() {
+    if (installed.empty()) { LOG("patches_intact failed: no_patches"); return false; }
+    const auto bias=find_image();
+    if (!bias) { LOG("patches_intact failed: image_missing"); return false; }
+    if (bias!=state.bias) { LOG("patches_intact failed: bias_changed"); return false; }
+    for (const auto& p:installed) {
+        const auto obs=__atomic_load_n(p.target,__ATOMIC_ACQUIRE);
+        if (obs!=p.jump) {
+            LOG("patches_intact failed: branch_mismatch VA=%lx obs=%08x exp=%08x",reinterpret_cast<uintptr_t>(p.target)-state.bias,obs,p.jump);
+            return false;
+        }
+    }
+    return true;
+}
+
 bool install(uintptr_t bias,std::span<const Site> sites) {
     const long pageSize=sysconf(_SC_PAGESIZE);
     if (pageSize<=0 || sites.empty()) {
@@ -139,6 +216,15 @@ bool install(uintptr_t bias,std::span<const Site> sites) {
         LOG("verify_image recheck failed bias=%lx err=%d",bias,errno);
         return fail();
     }
+    if (published.load() || patches.size()>std::size(protected_pages) || prepare_guard()) return fail();
+    granule=page;
+    unsigned n=0;
+    for (const auto& p:patches)
+        protected_pages[n++]=reinterpret_cast<uintptr_t>(p.target)&~(page-1);
+    std::sort(protected_pages,protected_pages+n);
+    n=std::unique(protected_pages,protected_pages+n)-protected_pages;
+    published.store(n,std::memory_order_release);
+    LOG("madvise protected pages=%u page_size=%zu",n,page);
     // A live Dart thread may already be executing on the target page. Never remove X.
     // Runtime gates stay zero until every patch is installed and RX restored.
     for (auto p:patches) {
@@ -157,6 +243,7 @@ bool install(uintptr_t bias,std::span<const Site> sites) {
         if (!ok) LOG("CAS mismatch VA=%lx observed=%08x err=%d",addr-bias,p.original,EAGAIN);
         if (!ok || !restored) return false;
     }
+    installed.swap(patches);
     // Never unmap executable slots after publication (other threads can be in flight).
     return true;
 }

@@ -56,3 +56,28 @@
     {0xb5d658, 244, 0x2a249d8bb014c3c9ULL}, // _CornerDraggableWrapperState._getIconAnchor
     {0x16cfe78, 1472, 0x6983b54a1bc2fe81ULL}, // ShortcutIconWidget._buildLayout
     {0x16c035c, 64, 0xf931f38ffd92de95ULL}, // Spacer.build
+    {0xa68c08, 188, 0xa64ba3232fee078aULL}, // FolderBlurUtils.getRadiusByItemType
+    {0xc54648, 1540, 0x9f4c937812fbb454ULL}, // IconPainter.paint
+    {0xc550c4, 112, 0x3c169363ac43aa68ULL}, // IconLightConfig.bloomStrokeCornerRadius
+    {0xc55134, 128, 0xd86c83dbca3338c5ULL}, // BloomStrokeConfig.applyTo
+    {0xc551b4, 1112, 0x8fe466272f7bfcf7ULL}, // PaintCompat|applyBloomStroke
+    {0xc55848, 228, 0x75e92804c350c535ULL}, // IconPainter.convertGlassStrokeTokenToStrokeConfig
+    {0xc5592c, 124, 0xe7599c9647a70aedULL}, // IconLightConfig.isHighLightEnabled
+    {0x1b98db8, 3468, 0xc47dd87e4c32ef73ULL}, // IconRenderer.renderWithPathMask
+    {0x13cf3f4, 784, 0xfac41e6dbbe4c45aULL}, // _NormalIconLightWrapperState.build closure
+    {0x19e8c04, 588, 0x7c9d6815186dd2aaULL}, // ShortcutIconWidget._addDropAnim
+    {0x19e84f8, 480, 0xa61b7892094d4118ULL}, // ShortcutIconWidget.buildDesktopIcon
+    {0x19e86d8, 88, 0xa11d839762a09ea9ULL}, // ShortcutIconWidget._addFolderBgAnim
+    {0x19e8190, 100, 0x278ff6000f981440ULL}, // ShortCutCommonWidgetMixin.buildBackground
+    {0x19e81f4, 428, 0x24b1ae55b66ed381ULL}, // buildBackground builder
+    {0x19e8730, 796, 0x82ac9409574840d0ULL}, // _addFolderBgAnim closure
+    {0x1711450, 428, 0x1a11f6f88b52bc48ULL}, // buildBackground builder
+    {0x17115fc, 124, 0x6d266551e32cc7e0ULL}, // buildBackground inner closure
+    {0x9b8070, 580, 0x1fe8eecabb017c02ULL}, // Paint.color=
+    {0x9999f4, 512, 0x7ef3d94ace7bb355ULL}, // Matrix4.scaleByDouble
+    {0x999890, 356, 0x8dc0a60f9ae32b8dULL}, // Matrix4.translateByDouble
+    {0x9acb94, 428, 0xe27ecc69f448583aULL}, // Matrix4.setIdentity
+    {0x11834e8, 1852, 0x3b3fbed17fb4f977ULL}, // RenderHyperTransform._computeTransformMatrix
+    {0x17e1604, 180, 0xc78ff13c425381a8ULL}, // HyperTransform.createRenderObject
+    {0x17e16b8, 412, 0x7b1e6302882f7366ULL}, // RenderHyperTransform constructor
+    {0x17c66e4, 296, 0x13f7177e7930ed76ULL}, // HyperTransform.updateRenderObject

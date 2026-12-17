@@ -32,7 +32,7 @@ uintptr_t find_image() {
     }
     fclose(f);
     for (auto h:maps) {
-        if (h.rx || h.end-h.start<4096) continue;
+        if (h.rx || h.end<=h.start || h.end-h.start<4096) continue;
         auto e=reinterpret_cast<const Elf64_Ehdr*>(h.start);
         if (memcmp(e->e_ident,ELFMAG,4) || e->e_ident[EI_CLASS]!=ELFCLASS64 || e->e_ident[EI_DATA]!=ELFDATA2LSB ||
             e->e_machine!=EM_AARCH64 || e->e_type!=ET_DYN || e->e_phoff!=64 || e->e_phentsize!=56 || e->e_phnum!=7) continue;
@@ -41,10 +41,20 @@ uintptr_t find_image() {
         for (unsigned i=0;i<e->e_phnum;i++) {
             auto p=ph[i];
             if (p.p_type!=PT_LOAD || p.p_flags!=(PF_R|PF_X) || p.p_vaddr!=text || p.p_filesz!=size || p.p_memsz!=size || p.p_offset!=text) continue;
-            for (auto x:maps) {
-                if (!x.rx || x.inode!=h.inode || x.major!=h.major || x.minor!=h.minor || x.offset!=h.offset+p.p_offset || x.end-x.start<size) continue;
-                auto bias=x.start-p.p_vaddr;
-                if (bias==h.start) return bias;
+            // CoW can leave adjacent RX VMAs after patching. Check every byte range.
+            uintptr_t first,last,fileFirst,fileEnd;
+            if (__builtin_add_overflow(h.start,p.p_vaddr,&first) ||
+                __builtin_add_overflow(first,p.p_filesz,&last) ||
+                __builtin_add_overflow(h.offset,p.p_offset,&fileFirst) ||
+                __builtin_add_overflow(fileFirst,p.p_filesz,&fileEnd)) continue;
+            auto cursor=first;
+            for (const auto& x:maps) {
+                if (x.end<=cursor) continue;
+                uintptr_t at;
+                if (x.start>cursor || !x.rx || x.inode!=h.inode || x.major!=h.major || x.minor!=h.minor ||
+                    __builtin_add_overflow(x.offset,cursor-x.start,&at) || at!=fileFirst+(cursor-first)) break;
+                if (x.end>=last) return h.start;
+                cursor=x.end;
             }
         }
     }
