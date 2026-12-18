@@ -18,18 +18,53 @@ class StatusBarClusterConfigTest {
         assertEquals(1000, defaults.badgeWeight)
         assertEquals(140, defaults.arcThicknessPercent)
         assertEquals(140, defaults.signalThicknessPercent)
+        assertEquals(ClusterProportion.COMPACT, defaults.proportion)
         for (raw in listOf(null, "", "invalid", "{}", configJson("style", "B10"), configJson("enabled", "true"))) {
             assertEquals(defaults, StatusBarClusterConfig.decode(raw))
         }
     }
 
-    @Test fun everyStyleColorAndNetworkModeRoundTrips() {
+    @Test fun everyStyleColorNetworkModeAndProportionRoundTrips() {
         for (style in ClusterStyle.entries) for (color in ClusterColorMode.entries) for (net in NetworkSlotMode.entries) {
-            val config = StatusBarClusterConfig(true, style, color, 109, net,
-                numberWeight = 960, badgeWeight = 610, arcThicknessPercent = 134, signalThicknessPercent = 79)
-            val json = config.toJson()
-            assertEquals(9, json.length())
-            assertEquals(config, StatusBarClusterConfig.decode(json.toString()))
+            for (proportion in ClusterProportion.entries) {
+                val config = StatusBarClusterConfig(true, style, color, 109, net,
+                    numberWeight = 960, badgeWeight = 610, arcThicknessPercent = 134, signalThicknessPercent = 79,
+                    proportion = proportion, numberSizePercent = 125, badgeSizePercent = 150,
+                    arcSizePercent = 74, signalSizePercent = 65)
+                val json = config.toJson()
+                assertEquals(14, json.length())
+                assertEquals(proportion.name, json.get("proportion"))
+                assertEquals(config, StatusBarClusterConfig.fromJson(json))
+                assertEquals(config, StatusBarClusterConfig.decode(json.toString()))
+            }
+        }
+    }
+
+    @Test fun legacyV12SettingsDefaultMissingSizesAndProportion() {
+        val expected = StatusBarClusterConfig(true, ClusterStyle.B4_DUAL_CAPSULES,
+            ClusterColorMode.ALWAYS_GREEN, 110, NetworkSlotMode.ALWAYS_CELL,
+            numberWeight = 960, badgeWeight = 610, arcThicknessPercent = 134, signalThicknessPercent = 79,
+            proportion = ClusterProportion.COMPACT)
+        val json = expected.copy(proportion = ClusterProportion.WIDE).toJson().apply {
+            for (part in listOf("number", "badge", "arc", "signal")) remove(part + "SizePercent")
+        }
+        assertEquals(10, json.length())
+        assertEquals(expected.copy(proportion = ClusterProportion.WIDE),
+            StatusBarClusterConfig.fromJson(json))
+        json.remove("proportion")
+        assertEquals(9, json.length())
+        assertEquals(expected, StatusBarClusterConfig.fromJson(json))
+        assertEquals(expected, StatusBarClusterConfig.decode(json.toString()))
+    }
+
+    @Test fun rejectsPresentInvalidProportionsAndDecodesToDefaults() {
+        val defaults = StatusBarClusterConfig.DEFAULT
+        for (value in listOf(1, true, JSONObject(), "UNKNOWN", JSONObject.NULL)) {
+            val json = defaults.copy(enabled = true).toJson().put("proportion", value)
+            assertThrows("proportion: $value", IllegalArgumentException::class.java) {
+                StatusBarClusterConfig.fromJson(json)
+            }
+            assertEquals("proportion: $value", defaults, StatusBarClusterConfig.decode(json.toString()))
         }
     }
 
@@ -45,7 +80,7 @@ class StatusBarClusterConfigTest {
         }
     }
 
-    @Test fun legacySettingsDefaultOnlyMissingThicknessFields() {
+    @Test fun legacySettingsDefaultMissingThicknessAndProportionFields() {
         val json = JSONObject()
             .put("enabled", true).put("style", "B4_DUAL_CAPSULES").put("colorMode", "ALWAYS_GREEN")
             .put("scalePercent", 110).put("networkSlotMode", "ALWAYS_CELL")
@@ -57,28 +92,31 @@ class StatusBarClusterConfigTest {
         assertEquals(expected.copy(badgeWeight = 920), StatusBarClusterConfig.fromJson(json))
     }
 
-    @Test fun clampsAllThicknessFieldsBeforeNarrowing() {
+    @Test fun clampsAllPartFieldsBeforeNarrowing() {
         val lower = StatusBarClusterConfig(numberWeight = 500, badgeWeight = 500,
-            arcThicknessPercent = 70, signalThicknessPercent = 70)
-        val upper = StatusBarClusterConfig(numberWeight = 1000, badgeWeight = 1000,
-            arcThicknessPercent = 140, signalThicknessPercent = 140)
+            arcThicknessPercent = 70, signalThicknessPercent = 70,
+            numberSizePercent = 60, badgeSizePercent = 50, arcSizePercent = 70, signalSizePercent = 60)
+        val upper = StatusBarClusterConfig(numberWeight = 1500, badgeWeight = 1500,
+            arcThicknessPercent = 210, signalThicknessPercent = 210,
+            numberSizePercent = 140, badgeSizePercent = 150, arcSizePercent = 130, signalSizePercent = 140)
         for ((input, expected) in listOf(Int.MIN_VALUE to lower, Int.MAX_VALUE to upper)) {
             val config = StatusBarClusterConfig(numberWeight = input, badgeWeight = input,
-                arcThicknessPercent = input, signalThicknessPercent = input)
+                arcThicknessPercent = input, signalThicknessPercent = input,
+                numberSizePercent = input, badgeSizePercent = input, arcSizePercent = input, signalSizePercent = input)
             assertEquals(expected, config.normalized())
             assertEquals(expected.toJson().toString(), config.toJson().toString())
         }
         for ((input, expected) in listOf(Int.MIN_VALUE to lower, Int.MAX_VALUE to upper,
                 Long.MIN_VALUE to lower, Long.MAX_VALUE to upper)) {
             val json = StatusBarClusterConfig.DEFAULT.toJson()
-            for (key in thicknessKeys) json.put(key, input)
+            for (key in partKeys) json.put(key, input)
             assertEquals(expected, StatusBarClusterConfig.fromJson(json))
             assertEquals(expected, StatusBarClusterConfig.decode(json.toString()))
         }
     }
 
-    @Test fun rejectsPresentNonIntegerThicknessFieldsAndDecodesToDefaults() {
-        for (key in thicknessKeys) for (value in listOf("850", 850.0, 850.5, true, JSONObject.NULL)) {
+    @Test fun rejectsPresentNonIntegerPartFieldsAndDecodesToDefaults() {
+        for (key in partKeys) for (value in listOf("850", 850.0, 850.5, true, JSONObject.NULL)) {
             val json = StatusBarClusterConfig.DEFAULT.copy(enabled = true).toJson().put(key, value)
             assertThrows("$key: $value", IllegalArgumentException::class.java) {
                 StatusBarClusterConfig.fromJson(json)
@@ -86,6 +124,26 @@ class StatusBarClusterConfigTest {
             // An integer-valued Double may serialize as an integer; preserve its decimal form.
             val raw = if (value == 850.0) json.toString().replace("\"$key\":850", "\"$key\":850.0") else json.toString()
             assertEquals("$key: $value", StatusBarClusterConfig.DEFAULT, StatusBarClusterConfig.decode(raw))
+        }
+    }
+
+    @Test fun partMidpointsAndRelativeSteps() {
+        with(StatusBarClusterConfig) {
+            val d = DEFAULT
+            assertEquals((MIN_TEXT_WEIGHT + MAX_TEXT_WEIGHT) / 2, d.numberWeight)
+            assertEquals((MIN_TEXT_WEIGHT + MAX_TEXT_WEIGHT) / 2, d.badgeWeight)
+            assertEquals((MIN_THICKNESS_PERCENT + MAX_THICKNESS_PERCENT) / 2, d.arcThicknessPercent)
+            assertEquals((MIN_THICKNESS_PERCENT + MAX_THICKNESS_PERCENT) / 2, d.signalThicknessPercent)
+            assertEquals((MIN_PART_SIZE_PERCENT + MAX_PART_SIZE_PERCENT) / 2, d.numberSizePercent)
+            assertEquals((MIN_PART_SIZE_PERCENT + MAX_PART_SIZE_PERCENT) / 2, d.signalSizePercent)
+            assertEquals((MIN_BADGE_SIZE_PERCENT + MAX_BADGE_SIZE_PERCENT) / 2, d.badgeSizePercent)
+            assertEquals((MIN_ARC_SIZE_PERCENT + MAX_ARC_SIZE_PERCENT) / 2, d.arcSizePercent)
+            assertEquals(1000, relativePercentToWeight(100))
+            assertEquals(140, relativePercentToThickness(100))
+            for (percent in 50..150) {
+                assertEquals(percent, weightToRelativePercent(relativePercentToWeight(percent)))
+                assertEquals(percent, thicknessToRelativePercent(relativePercentToThickness(percent)))
+            }
         }
     }
 
@@ -125,7 +183,8 @@ class StatusBarClusterConfigTest {
         assertEquals("", networkLabel(TelephonyManager.NETWORK_TYPE_UNKNOWN, 0))
     }
 
-    private val thicknessKeys = listOf("numberWeight", "badgeWeight", "arcThicknessPercent", "signalThicknessPercent")
+    private val partKeys = listOf("numberWeight", "badgeWeight", "arcThicknessPercent", "signalThicknessPercent",
+        "numberSizePercent", "badgeSizePercent", "arcSizePercent", "signalSizePercent")
 
     private fun configJson(key: String, value: Any) = StatusBarClusterConfig.DEFAULT.toJson().put(key, value).toString()
 }

@@ -10,10 +10,7 @@ import android.widget.SeekBar
 import com.google.android.material.chip.Chip
 import com.google.android.material.chip.ChipGroup
 import io.maga.hyperos.R
-import io.maga.hyperos.statusbar.StatusBarClusterConfig.Companion.MAX_TEXT_WEIGHT
-import io.maga.hyperos.statusbar.StatusBarClusterConfig.Companion.MAX_THICKNESS_PERCENT
-import io.maga.hyperos.statusbar.StatusBarClusterConfig.Companion.MIN_TEXT_WEIGHT
-import io.maga.hyperos.statusbar.StatusBarClusterConfig.Companion.MIN_THICKNESS_PERCENT
+import io.maga.hyperos.statusbar.StatusBarClusterConfig.Companion as Limits
 import io.maga.hyperos.ui.HyperSwitch
 import io.maga.hyperos.ui.MagaStyle
 
@@ -23,12 +20,13 @@ class StatusBarClusterPanel(private val host: Activity, private val ui: MagaStyl
     private var sample = StatusBarClusterState()
     private var busy = false
     private val mutableControls = ArrayList<View>()
-    private val sliderBindings = ArrayList<(StatusBarClusterConfig) -> Unit>(5)
+    private val sliderBindings = ArrayList<(StatusBarClusterConfig) -> Unit>(9)
     private val previews = listOf(CombinedStatusClusterView(host), CombinedStatusClusterView(host))
     private val separateWifi = ArrayList<ImageView>(2)
     private val status = ui.note("")
     private val master: HyperSwitch
     private val styles: Choice<ClusterStyle>
+    private val proportions: Choice<ClusterProportion>
     private val colors: Choice<ClusterColorMode>
     private val networks: Choice<NetworkSlotMode>
 
@@ -53,9 +51,11 @@ class StatusBarClusterPanel(private val host: Activity, private val ui: MagaStyl
         mutableControls += master
         ui.stack(options, ui.note(host.getString(R.string.statusbar_cluster_scope)), 8)
         styles = choice(options, "合体样式", ClusterStyle.entries, { it.label }) { save(config.copy(style = it)) }
+        proportions = choice(options, "外观比例", ClusterProportion.entries, { it.label }) { save(config.copy(proportion = it)) }
         colors = choice(options, "配色", ClusterColorMode.entries, { it.label }) { save(config.copy(colorMode = it)) }
         networks = choice(options, "右上网络位", NetworkSlotMode.entries, { it.label }) { save(config.copy(networkSlotMode = it)) }
         mutableControls.addAll(styles.chips.values)
+        mutableControls.addAll(proportions.chips.values)
         mutableControls.addAll(colors.chips.values)
         mutableControls.addAll(networks.chips.values)
         configSlider(options, "缩放比例", StatusBarClusterConfig.MIN_SCALE, StatusBarClusterConfig.MAX_SCALE,
@@ -64,23 +64,53 @@ class StatusBarClusterPanel(private val host: Activity, private val ui: MagaStyl
         ui.stack(options, ui.button("恢复默认设置", ui.errorSoft, ui.errorText) { save(StatusBarClusterConfig.DEFAULT) }
             .also { mutableControls += it }, 10)
 
-        val thickness = ui.card(content)
-        ui.stack(thickness, ui.heading("各部分粗细调节"))
-        configSlider(thickness, "电量数字粗细", MIN_TEXT_WEIGHT, MAX_TEXT_WEIGHT, step = 10,
-            read = { it.numberWeight }) { current, value -> current.copy(numberWeight = value) }
-        configSlider(thickness, "网络制式粗细", MIN_TEXT_WEIGHT, MAX_TEXT_WEIGHT, step = 10,
-            read = { it.badgeWeight }) { current, value -> current.copy(badgeWeight = value) }
-        configSlider(thickness, "电量环粗细", MIN_THICKNESS_PERCENT, MAX_THICKNESS_PERCENT, suffix = "%",
-            read = { it.arcThicknessPercent }) { current, value -> current.copy(arcThicknessPercent = value) }
-        configSlider(thickness, "信号图标粗细", MIN_THICKNESS_PERCENT, MAX_THICKNESS_PERCENT, suffix = "%",
-            read = { it.signalThicknessPercent }) { current, value -> current.copy(signalThicknessPercent = value) }
-        val resetThickness = ui.button("重置各部分粗细", side = 12) {
+        val parts = ui.card(content)
+        ui.stack(parts, ui.heading("各部分粗细与大小"))
+        ui.stack(parts, ui.heading("电量数字", 15), 16)
+        configSlider(parts, "粗细", Limits.MIN_RELATIVE_THICKNESS_PERCENT, Limits.MAX_RELATIVE_THICKNESS_PERCENT,
+            suffix = "%", part = "电量数字", read = { Limits.weightToRelativePercent(it.numberWeight) }) { current, value ->
+            current.copy(numberWeight = Limits.relativePercentToWeight(value))
+        }
+        configSlider(parts, "大小", Limits.MIN_PART_SIZE_PERCENT, Limits.MAX_PART_SIZE_PERCENT,
+            suffix = "%", part = "电量数字", read = { it.numberSizePercent }) { current, value ->
+            current.copy(numberSizePercent = value)
+        }
+        ui.stack(parts, ui.heading("网络制式 / Wi-Fi", 15), 16)
+        configSlider(parts, "粗细", Limits.MIN_RELATIVE_THICKNESS_PERCENT, Limits.MAX_RELATIVE_THICKNESS_PERCENT,
+            suffix = "%", part = "网络制式 / Wi-Fi", read = { Limits.weightToRelativePercent(it.badgeWeight) }) { current, value ->
+            current.copy(badgeWeight = Limits.relativePercentToWeight(value))
+        }
+        configSlider(parts, "大小", Limits.MIN_BADGE_SIZE_PERCENT, Limits.MAX_BADGE_SIZE_PERCENT,
+            suffix = "%", part = "网络制式 / Wi-Fi", read = { it.badgeSizePercent }) { current, value ->
+            current.copy(badgeSizePercent = value)
+        }
+        ui.stack(parts, ui.heading("电量环", 15), 16)
+        configSlider(parts, "粗细", Limits.MIN_RELATIVE_THICKNESS_PERCENT, Limits.MAX_RELATIVE_THICKNESS_PERCENT,
+            suffix = "%", part = "电量环", read = { Limits.thicknessToRelativePercent(it.arcThicknessPercent) }) { current, value ->
+            current.copy(arcThicknessPercent = Limits.relativePercentToThickness(value))
+        }
+        configSlider(parts, "大小", Limits.MIN_ARC_SIZE_PERCENT, Limits.MAX_ARC_SIZE_PERCENT,
+            suffix = "%", part = "电量环", read = { it.arcSizePercent }) { current, value ->
+            current.copy(arcSizePercent = value)
+        }
+        ui.stack(parts, ui.heading("信号图标", 15), 16)
+        configSlider(parts, "粗细", Limits.MIN_RELATIVE_THICKNESS_PERCENT, Limits.MAX_RELATIVE_THICKNESS_PERCENT,
+            suffix = "%", part = "信号图标", read = { Limits.thicknessToRelativePercent(it.signalThicknessPercent) }) { current, value ->
+            current.copy(signalThicknessPercent = Limits.relativePercentToThickness(value))
+        }
+        configSlider(parts, "大小", Limits.MIN_PART_SIZE_PERCENT, Limits.MAX_PART_SIZE_PERCENT,
+            suffix = "%", part = "信号图标", read = { it.signalSizePercent }) { current, value ->
+            current.copy(signalSizePercent = value)
+        }
+        val resetParts = ui.button("重置各部分粗细与大小", side = 12) {
             val defaults = StatusBarClusterConfig.DEFAULT
             save(config.copy(numberWeight = defaults.numberWeight, badgeWeight = defaults.badgeWeight,
-                arcThicknessPercent = defaults.arcThicknessPercent, signalThicknessPercent = defaults.signalThicknessPercent))
+                arcThicknessPercent = defaults.arcThicknessPercent, signalThicknessPercent = defaults.signalThicknessPercent,
+                numberSizePercent = defaults.numberSizePercent, badgeSizePercent = defaults.badgeSizePercent,
+                arcSizePercent = defaults.arcSizePercent, signalSizePercent = defaults.signalSizePercent))
         }
-        mutableControls += resetThickness
-        ui.stack(thickness, resetThickness, gap = 8, width = -2)
+        mutableControls += resetParts
+        ui.stack(parts, resetParts, gap = 8, width = -2)
 
         simulationControls(ui.card(content))
         resume()
@@ -158,14 +188,15 @@ class StatusBarClusterPanel(private val host: Activity, private val ui: MagaStyl
     }
 
     private fun configSlider(parent: LinearLayout, title: String, low: Int, high: Int, step: Int = 1,
-                             suffix: String = "", read: (StatusBarClusterConfig) -> Int,
+                             suffix: String = "", part: String? = null, read: (StatusBarClusterConfig) -> Int,
                              change: (StatusBarClusterConfig, Int) -> StatusBarClusterConfig) {
+        fun display(value: Int) = "$value$suffix" + if (part != null && value == 100) "（默认）" else ""
         val label = ui.heading("", 14)
         ui.stack(parent, label, 12)
-        val bar = slider(low, high, read(config), title, step, update = { slider, value ->
+        val bar = slider(low, high, read(config), part?.let { "$it · $title" } ?: title, step, update = { slider, value ->
             if (!busy) {
-                slider.setStateDescription("$value$suffix")
-                label.text = "$title · $value$suffix"
+                slider.setStateDescription(display(value))
+                label.text = "$title · ${display(value)}"
                 previewConfig(change(config, value))
             }
         }, commit = { value -> save(change(config, value)) })
@@ -174,8 +205,8 @@ class StatusBarClusterPanel(private val host: Activity, private val ui: MagaStyl
         sliderBindings += { value ->
             val setting = read(value)
             bar.progress = sliderPosition(setting, low, step)
-            bar.setStateDescription("$setting$suffix")
-            label.text = "$title · $setting$suffix"
+            bar.setStateDescription(display(setting))
+            label.text = "$title · ${display(setting)}"
         }
     }
 
@@ -227,7 +258,10 @@ class StatusBarClusterPanel(private val host: Activity, private val ui: MagaStyl
 
     private fun bind(value: StatusBarClusterConfig) {
         master.setChecked(value.enabled)
-        styles.check(value.style); colors.check(value.colorMode); networks.check(value.networkSlotMode)
+        styles.check(value.style)
+        proportions.check(value.proportion)
+        colors.check(value.colorMode)
+        networks.check(value.networkSlotMode)
         sliderBindings.forEach { it(value) }
         previewConfig(value)
     }

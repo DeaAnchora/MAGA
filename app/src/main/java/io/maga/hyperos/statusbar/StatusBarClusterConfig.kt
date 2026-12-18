@@ -17,6 +17,11 @@ enum class NetworkSlotMode(val label: String) {
     MERGE_WIFI("合并 Wi-Fi"),
 }
 
+enum class ClusterProportion(val label: String) {
+    COMPACT("紧致椭圆 · A"),
+    WIDE("宽幅大字 · C"),
+}
+
 data class StatusBarClusterConfig(
     val enabled: Boolean = false,
     val style: ClusterStyle = ClusterStyle.B3_TAPERED_DOTS_PILL,
@@ -27,6 +32,11 @@ data class StatusBarClusterConfig(
     val badgeWeight: Int = DEFAULT_BADGE_WEIGHT,
     val arcThicknessPercent: Int = DEFAULT_THICKNESS_PERCENT,
     val signalThicknessPercent: Int = DEFAULT_THICKNESS_PERCENT,
+    val proportion: ClusterProportion = ClusterProportion.COMPACT,
+    val numberSizePercent: Int = DEFAULT_PART_SIZE_PERCENT,
+    val badgeSizePercent: Int = DEFAULT_PART_SIZE_PERCENT,
+    val arcSizePercent: Int = DEFAULT_PART_SIZE_PERCENT,
+    val signalSizePercent: Int = DEFAULT_PART_SIZE_PERCENT,
 ) {
     fun normalized() = copy(
         scalePercent = scalePercent.coerceIn(MIN_SCALE, MAX_SCALE),
@@ -34,6 +44,10 @@ data class StatusBarClusterConfig(
         badgeWeight = badgeWeight.coerceIn(MIN_TEXT_WEIGHT, MAX_TEXT_WEIGHT),
         arcThicknessPercent = arcThicknessPercent.coerceIn(MIN_THICKNESS_PERCENT, MAX_THICKNESS_PERCENT),
         signalThicknessPercent = signalThicknessPercent.coerceIn(MIN_THICKNESS_PERCENT, MAX_THICKNESS_PERCENT),
+        numberSizePercent = numberSizePercent.coerceIn(MIN_PART_SIZE_PERCENT, MAX_PART_SIZE_PERCENT),
+        badgeSizePercent = badgeSizePercent.coerceIn(MIN_BADGE_SIZE_PERCENT, MAX_BADGE_SIZE_PERCENT),
+        arcSizePercent = arcSizePercent.coerceIn(MIN_ARC_SIZE_PERCENT, MAX_ARC_SIZE_PERCENT),
+        signalSizePercent = signalSizePercent.coerceIn(MIN_PART_SIZE_PERCENT, MAX_PART_SIZE_PERCENT),
     )
 
     fun toJson(): JSONObject = with(normalized()) {
@@ -42,6 +56,11 @@ data class StatusBarClusterConfig(
             .put("networkSlotMode", networkSlotMode.name)
             .put("numberWeight", numberWeight).put("badgeWeight", badgeWeight)
             .put("arcThicknessPercent", arcThicknessPercent).put("signalThicknessPercent", signalThicknessPercent)
+            .put("proportion", proportion.name)
+            .put("numberSizePercent", numberSizePercent)
+            .put("badgeSizePercent", badgeSizePercent)
+            .put("arcSizePercent", arcSizePercent)
+            .put("signalSizePercent", signalSizePercent)
     }
 
     companion object {
@@ -49,21 +68,43 @@ data class StatusBarClusterConfig(
         const val MAX_SCALE = 120
         const val DEFAULT_SCALE = 100
         const val MIN_TEXT_WEIGHT = 500
-        const val MAX_TEXT_WEIGHT = 1000
+        const val MAX_TEXT_WEIGHT = 1500
         const val DEFAULT_NUMBER_WEIGHT = 1000
         const val DEFAULT_BADGE_WEIGHT = 1000
         const val MIN_THICKNESS_PERCENT = 70
-        const val MAX_THICKNESS_PERCENT = 140
+        const val MAX_THICKNESS_PERCENT = 210
         const val DEFAULT_THICKNESS_PERCENT = 140
+        const val DEFAULT_PART_SIZE_PERCENT = 100
+        const val MIN_PART_SIZE_PERCENT = 60
+        const val MAX_PART_SIZE_PERCENT = 140
+        const val MIN_BADGE_SIZE_PERCENT = 50
+        const val MAX_BADGE_SIZE_PERCENT = 150
+        const val MIN_ARC_SIZE_PERCENT = 70
+        const val MAX_ARC_SIZE_PERCENT = 130
+        const val MIN_RELATIVE_THICKNESS_PERCENT = 50
+        const val DEFAULT_RELATIVE_THICKNESS_PERCENT = 100
+        const val MAX_RELATIVE_THICKNESS_PERCENT = 150
+
+        fun weightToRelativePercent(weight: Int) = (weight.coerceIn(MIN_TEXT_WEIGHT, MAX_TEXT_WEIGHT) + 5) / 10
+        fun relativePercentToWeight(percent: Int) = percent.coerceIn(MIN_RELATIVE_THICKNESS_PERCENT, MAX_RELATIVE_THICKNESS_PERCENT) * 10
+        fun thicknessToRelativePercent(thicknessPercent: Int) =
+            (thicknessPercent.coerceIn(MIN_THICKNESS_PERCENT, MAX_THICKNESS_PERCENT) * 100 + 70) / 140
+        fun relativePercentToThickness(percent: Int) = (percent.coerceIn(MIN_RELATIVE_THICKNESS_PERCENT, MAX_RELATIVE_THICKNESS_PERCENT) * 140 + 50) / 100
+
         val DEFAULT = StatusBarClusterConfig()
 
         fun decode(raw: String?) = if (raw.isNullOrBlank()) DEFAULT else
             runCatching { fromJson(JSONObject(raw)) }.getOrDefault(DEFAULT)
 
-        /** The original fields are required; only absent legacy thickness fields get defaults. */
+        /** The original fields are required; absent part and proportion fields get defaults. */
         fun fromJson(json: JSONObject): StatusBarClusterConfig {
             val scale = json.get("scalePercent")
             require(scale is Int || scale is Long) { "状态栏缩放必须为整数" }
+            val proportion = if (json.has("proportion")) {
+                val value = json.get("proportion")
+                require(value is String) { "外观比例必须为字符串" }
+                ClusterProportion.valueOf(value)
+            } else ClusterProportion.COMPACT
             return StatusBarClusterConfig(
                 json.get("enabled") as Boolean,
                 ClusterStyle.valueOf(json.get("style") as String),
@@ -74,6 +115,11 @@ data class StatusBarClusterConfig(
                 optionalInt(json, "badgeWeight", DEFAULT_BADGE_WEIGHT, MIN_TEXT_WEIGHT, MAX_TEXT_WEIGHT),
                 optionalInt(json, "arcThicknessPercent", DEFAULT_THICKNESS_PERCENT, MIN_THICKNESS_PERCENT, MAX_THICKNESS_PERCENT),
                 optionalInt(json, "signalThicknessPercent", DEFAULT_THICKNESS_PERCENT, MIN_THICKNESS_PERCENT, MAX_THICKNESS_PERCENT),
+                proportion = proportion,
+                numberSizePercent = optionalInt(json, "numberSizePercent", DEFAULT_PART_SIZE_PERCENT, MIN_PART_SIZE_PERCENT, MAX_PART_SIZE_PERCENT),
+                badgeSizePercent = optionalInt(json, "badgeSizePercent", DEFAULT_PART_SIZE_PERCENT, MIN_BADGE_SIZE_PERCENT, MAX_BADGE_SIZE_PERCENT),
+                arcSizePercent = optionalInt(json, "arcSizePercent", DEFAULT_PART_SIZE_PERCENT, MIN_ARC_SIZE_PERCENT, MAX_ARC_SIZE_PERCENT),
+                signalSizePercent = optionalInt(json, "signalSizePercent", DEFAULT_PART_SIZE_PERCENT, MIN_PART_SIZE_PERCENT, MAX_PART_SIZE_PERCENT),
             )
         }
 

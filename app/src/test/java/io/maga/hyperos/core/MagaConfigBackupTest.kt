@@ -35,17 +35,38 @@ class MagaConfigBackupTest {
         reject { it.put("toolboxTheme",JSONObject.NULL) }
     }
     @Test fun clusterRoundTripPreviewAndApplyModes() {
-        for (style in ClusterStyle.entries) {
+        for (style in ClusterStyle.entries) for (proportion in ClusterProportion.entries) {
             val cluster = StatusBarClusterConfig(true, style, ClusterColorMode.ALWAYS_GREEN, 120, NetworkSlotMode.MERGE_WIFI,
-                numberWeight = 990, badgeWeight = 720, arcThicknessPercent = 135, signalThicknessPercent = 80)
-            val parsed = MagaConfigBackup.parse(MagaConfigBackup.encode(bar,page,n,"1.2",123L,cluster=cluster))
+                numberWeight = 990, badgeWeight = 720, arcThicknessPercent = 135, signalThicknessPercent = 80,
+                proportion = proportion, numberSizePercent = 125, badgeSizePercent = 150,
+                    arcSizePercent = 74, signalSizePercent = 65)
+            val data = MagaConfigBackup.encode(bar,page,n,"1.2",123L,cluster=cluster)
+            assertEquals(14, JSONObject(data).getJSONObject("statusBarCluster").length())
+            val parsed = MagaConfigBackup.parse(data)
             assertEquals(cluster, parsed.statusBarCluster)
             assertTrue(parsed.description().contains(style.label))
+            assertTrue(parsed.description().contains(proportion.label))
             assertEquals(cluster, parsed.clusterToApply(ConfigBackup.ImportMode.REPLACE))
             assertNull(parsed.clusterToApply(ConfigBackup.ImportMode.MERGE_KEEP_LOCAL))
         }
     }
-    @Test fun legacyClusterSectionDefaultsMissingThicknessOnReplace() {
+    @Test fun legacyV12ClusterSectionDefaultsMissingSizesAndProportionOnReplace() {
+        val expected = StatusBarClusterConfig(true, ClusterStyle.B2_CONCENTRIC_ARCS,
+            ClusterColorMode.ALWAYS_GREEN, 115, NetworkSlotMode.HIDE_CELL_ON_WIFI,
+            numberWeight = 990, badgeWeight = 720, arcThicknessPercent = 135, signalThicknessPercent = 80,
+            proportion = ClusterProportion.COMPACT)
+        val legacy = expected.copy(proportion = ClusterProportion.WIDE).toJson().apply {
+            for (part in listOf("number", "badge", "arc", "signal")) remove(part + "SizePercent")
+        }
+        assertEquals(10, legacy.length())
+        assertEquals(expected.copy(proportion = ClusterProportion.WIDE),
+            MagaConfigBackup.parse(JSONObject(file()).put("statusBarCluster", legacy).toString()).statusBarCluster)
+        legacy.remove("proportion")
+        val parsed = MagaConfigBackup.parse(JSONObject(file()).put("statusBarCluster", legacy).toString())
+        assertEquals(expected, parsed.clusterToApply(ConfigBackup.ImportMode.REPLACE))
+        assertNull(parsed.clusterToApply(ConfigBackup.ImportMode.MERGE_KEEP_LOCAL))
+    }
+    @Test fun legacyClusterSectionDefaultsMissingThicknessAndProportionOnReplace() {
         val legacy = JSONObject()
             .put("enabled", true).put("style", "B2_CONCENTRIC_ARCS").put("colorMode", "ALWAYS_GREEN")
             .put("scalePercent", 115).put("networkSlotMode", "HIDE_CELL_ON_WIFI")
@@ -64,6 +85,29 @@ class MagaConfigBackupTest {
         reject { it.put("statusBarCluster",StatusBarClusterConfig.DEFAULT.toJson().put("style","BAD")) }
         reject { it.put("statusBarCluster",StatusBarClusterConfig.DEFAULT.toJson().apply { remove("networkSlotMode") }) }
         reject { it.put("statusBarCluster",StatusBarClusterConfig.DEFAULT.toJson().put("numberWeight", "850")) }
+    }
+    @Test fun validateClusterPartFieldsInBackup() {
+        val ranges = mapOf("numberWeight" to 500..1500, "badgeWeight" to 500..1500,
+            "arcThicknessPercent" to 70..210, "signalThicknessPercent" to 70..210,
+            "numberSizePercent" to 60..140, "badgeSizePercent" to 50..150,
+            "arcSizePercent" to 70..130, "signalSizePercent" to 60..140)
+        for ((key, range) in ranges) {
+            val cluster = StatusBarClusterConfig.DEFAULT.toJson()
+            for (value in listOf("100", 100.5, true, JSONObject.NULL)) {
+                reject { it.put("statusBarCluster", cluster.put(key, value)) }
+            }
+            for (value in listOf<Number>(Int.MIN_VALUE, Int.MAX_VALUE, Long.MIN_VALUE, Long.MAX_VALUE)) {
+                val raw = JSONObject(file()).put("statusBarCluster", cluster.put(key, value)).toString()
+                val parsed = MagaConfigBackup.parse(raw).statusBarCluster!!
+                assertEquals(if (value.toLong() < 0) range.first else range.last, parsed.toJson().getInt(key))
+            }
+        }
+    }
+
+    @Test fun rejectsInvalidClusterProportionInBackup() {
+        for (value in listOf(1, true, JSONObject(), "UNKNOWN", JSONObject.NULL)) {
+            reject { it.put("statusBarCluster", StatusBarClusterConfig.DEFAULT.toJson().put("proportion", value)) }
+        }
     }
     private fun file()=MagaConfigBackup.encode(bar,page,n,"1.0.0",123L)
     private fun reject(change:(JSONObject)->Unit){val obj=JSONObject(file());change(obj);assertThrows(IllegalArgumentException::class.java){MagaConfigBackup.parse(obj.toString())}}

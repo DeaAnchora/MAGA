@@ -15,7 +15,7 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
-/** Coordinates are in the calibrated 72 × 40 viewBox (100% scale = 32.4 × 18 dp). */
+/** Draws the selected proportion in its calibrated 60 × 40 or 64 × 40 viewBox. */
 class CombinedStatusClusterView(context: Context) : View(context) {
     private var config = StatusBarClusterConfig.DEFAULT
     private var state = StatusBarClusterState()
@@ -31,13 +31,105 @@ class CombinedStatusClusterView(context: Context) : View(context) {
     private var numberFace = Typeface.create(Typeface.DEFAULT, cachedNumberWeight, false)
     private var cachedBadgeWeight = config.badgeWeight.coerceIn(500, 900)
     private var badgeFace = Typeface.create(Typeface.DEFAULT, cachedBadgeWeight, false)
-    private val top = Path().apply { moveTo(4.2f, 17.2f); cubicTo(4.2f, 6.8f, 11.2f, 3f, 22f, 3f); lineTo(42.5f, 3f) }
-    private val bottom = Path().apply { moveTo(28.5f, 37f); lineTo(49.5f, 37f); cubicTo(60.5f, 37f, 67.8f, 33.2f, 67.8f, 22.8f) }
-    private val topMeasure = PathMeasure(top, false)
-    private val bottomMeasure = PathMeasure(bottom, false)
     private val partial = Path()
-    private val bolt = Path().apply {
-        val x = 23.6f; val y = 20f; val s = 0.88f
+    private val compactLayout = LayoutSpec(
+        viewBoxWidth = 60f, baseWidthDp = 27f, baseHeightDp = 18f,
+        top = Path().apply {
+            moveTo(4.0f, 17.5f); cubicTo(4.0f, 6.5f, 11.0f, 3.2f, 21.5f, 3.2f); lineTo(36.2f, 3.2f)
+        },
+        bottom = Path().apply {
+            moveTo(23.6f, 36.8f); lineTo(38.5f, 36.8f); cubicTo(49.2f, 36.8f, 56.0f, 33.5f, 56.0f, 22.5f)
+        },
+        arcBaseWidth = 3.22f, arcInset = 4f, boltX = 17.2f,
+        capsule = CapsuleSpec(x = 42.0f, y = 1.6f, width = 16.8f, height = 11.2f, radius = 3.8f),
+        capsuleText = BadgeTextSpec(centerX = 50.4f, centerY = 7.2f, size = 9.0f, limit = 14.8f),
+        bareText = BadgeTextSpec(centerX = 50.6f, centerY = 7.4f, size = 10.0f, limit = 16.8f),
+        wifiX = 50.4f, wifiY = 6.9f, wifiScale = 0.78f,
+        bolt = makeBolt(17.2f, 20.4f, 0.85f),
+        number = BatteryNumberSpec(
+            centerX = 29.8f, chargingX = 32.2f, centerY = 20.6f,
+            size = 24.8f, threeDigitSize = 19.6f, limit = 23.0f, chargingLimit = 20.6f,
+        ),
+        signalScale = 0.92f, signalOffsetX = -0.3f, signalOffsetY = 0.2f,
+    )
+    private val wideLayout = LayoutSpec(
+        viewBoxWidth = 64f, baseWidthDp = 28.8f, baseHeightDp = 18f,
+        top = Path().apply {
+            moveTo(4.2f, 17.2f); cubicTo(4.2f, 6.4f, 11.4f, 3.2f, 22.0f, 3.2f); lineTo(38.6f, 3.2f)
+        },
+        bottom = Path().apply {
+            moveTo(25.2f, 36.8f); lineTo(42.0f, 36.8f); cubicTo(52.8f, 36.8f, 59.8f, 33.4f, 59.8f, 22.8f)
+        },
+        arcBaseWidth = 3.25f, arcInset = 4.2f, boltX = 18.4f,
+        capsule = CapsuleSpec(x = 44.8f, y = 1.6f, width = 17.6f, height = 11.6f, radius = 4.0f),
+        capsuleText = BadgeTextSpec(centerX = 53.6f, centerY = 7.4f, size = 9.4f, limit = 15.6f),
+        bareText = BadgeTextSpec(centerX = 53.8f, centerY = 7.6f, size = 10.4f, limit = 17.8f),
+        wifiX = 53.6f, wifiY = 7.1f, wifiScale = 0.82f,
+        bolt = makeBolt(18.4f, 20.2f, 0.88f),
+        number = BatteryNumberSpec(
+            centerX = 31.8f, chargingX = 34.2f, centerY = 20.4f,
+            size = 26.0f, threeDigitSize = 20.8f, limit = 24.6f, chargingLimit = 22.2f,
+        ),
+        signalScale = 0.96f, signalOffsetX = -0.2f, signalOffsetY = 0.1f,
+    )
+    private val layoutSpec: LayoutSpec
+        get() = when (config.proportion) {
+            ClusterProportion.COMPACT -> compactLayout
+            ClusterProportion.WIDE -> wideLayout
+        }
+
+    private data class Insets(val left: Float, val top: Float, val right: Float, val bottom: Float)
+    private var insets = computePadding(layoutSpec, config)
+
+    private fun wifiFactor(weight: Int) = if (weight <= 1000) .76f + (weight - 500) / 500f * .56f
+        else 1.32f + (weight - 1000) / 500f * .36f
+
+    private fun signalExtra(percent: Int) = ((percent - 140) / 70f).coerceIn(0f, 1f)
+
+    private fun computePadding(spec: LayoutSpec, config: StatusBarClusterConfig): Insets {
+        val w = spec.viewBoxWidth
+        val arc = config.arcSizePercent / 100f
+        val halfStroke = spec.arcBaseWidth * (config.arcThicknessPercent / 100f) / 2f
+        val arcX = (w / 2f - spec.arcInset) * arc + halfStroke - w / 2f
+        val arcY = 16.8f * arc + halfStroke - 20f
+
+        // Reserve both radio states so switching networks never moves the cluster.
+        val badge = config.badgeSizePercent / 100f
+        val grow = (badge - 1f).coerceAtLeast(0f)
+        val wifiHalf = 1.05f * wifiFactor(config.badgeWeight)
+        val wifiScale = spec.wifiScale * badge
+        val capsule = config.style == ClusterStyle.B3_TAPERED_DOTS_PILL
+        val label = if (capsule) spec.capsuleText else spec.bareText
+        val border = .45f * (.8f + .2f * (config.signalThicknessPercent / 100f))
+        val halfW = if (capsule) spec.capsule.width * badge / 2f + border else label.limit * badge / 2f
+        val halfH = if (capsule) spec.capsule.height * badge / 2f + border
+            else (label.size * badge + extraTextStroke(config.badgeWeight, .52f, .63f)) / 2f
+        val right = maxOf(label.centerX + halfW, spec.wifiX + (7f + wifiHalf) * wifiScale) + grow * 2f - w
+        val top = maxOf(halfH - label.centerY, (11f - sqrt(41.25f) + wifiHalf) * wifiScale - spec.wifiY) - grow * 1.5f
+
+        // Bound single and dual SIM geometry before applying the two nested signal transforms.
+        val extra = signalExtra(config.signalThicknessPercent)
+        val size = config.signalSizePercent / 100f
+        val radius = 16.5f + (min(3.35f, 2.5f * (config.signalThicknessPercent / 100f)) + .8f * extra) / 2f
+        val x = when (config.style) {
+            ClusterStyle.B1_STEPPED_BARS -> 3.8f
+            ClusterStyle.B2_CONCENTRIC_ARCS -> 20.7f - radius
+            ClusterStyle.B3_TAPERED_DOTS_PILL -> 3.5f
+            ClusterStyle.B4_DUAL_CAPSULES -> 2.6f - .35f * extra
+        }
+        val y = when (config.style) {
+            ClusterStyle.B1_STEPPED_BARS -> 35.7f
+            ClusterStyle.B2_CONCENTRIC_ARCS -> 20.5f + radius
+            ClusterStyle.B3_TAPERED_DOTS_PILL -> 38.58f
+            ClusterStyle.B4_DUAL_CAPSULES -> 36f + .7f * extra
+        }
+        val left = spec.signalOffsetX + 4f + (13.5f + (x - 17.5f) * size) * spec.signalScale
+        val bottom = spec.signalOffsetY + 36.2f + ((y - 27.5f) * size - 8.7f) * spec.signalScale
+        return Insets(maxOf(arcX, -left).coerceIn(0f, 12f), maxOf(arcY, top).coerceIn(0f, 10f),
+            maxOf(arcX, right).coerceIn(0f, 12f), maxOf(arcY, bottom - VIEW_BOX_HEIGHT).coerceIn(0f, 10f))
+    }
+
+    private fun makeBolt(x: Float, y: Float, s: Float) = Path().apply {
         moveTo(x, y - 4.2f*s); lineTo(x - 2.5f*s, y + .5f*s); lineTo(x - .1f*s, y + .5f*s)
         lineTo(x - 1.1f*s, y + 4.2f*s); lineTo(x + 2.5f*s, y - .7f*s); lineTo(x + .1f*s, y - .7f*s); close()
     }
@@ -45,8 +137,10 @@ class CombinedStatusClusterView(context: Context) : View(context) {
     fun setConfig(value: StatusBarClusterConfig) {
         val next = value.normalized()
         if (config == next) return
-        val resize = config.scalePercent != next.scalePercent
+        val resize = config.scalePercent != next.scalePercent || config.proportion != next.proportion
         config = next
+        val previousInsets = insets
+        insets = computePadding(layoutSpec, next)
         val numberWeight = next.numberWeight.coerceIn(500, 900)
         if (numberWeight != cachedNumberWeight) {
             numberFace = Typeface.create(Typeface.DEFAULT, numberWeight, false)
@@ -57,7 +151,7 @@ class CombinedStatusClusterView(context: Context) : View(context) {
             badgeFace = Typeface.create(Typeface.DEFAULT, badgeWeight, false)
             cachedBadgeWeight = badgeWeight
         }
-        if (resize) requestLayout()
+        if (resize || previousInsets != insets) requestLayout()
         updateDescription()
         invalidate()
     }
@@ -97,17 +191,24 @@ class CombinedStatusClusterView(context: Context) : View(context) {
     init { updateDescription() }
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val spec = layoutSpec
+        val effW = spec.viewBoxWidth + insets.left + insets.right
+        val effH = VIEW_BOX_HEIGHT + insets.top + insets.bottom
         val factor = resources.displayMetrics.density * config.scalePercent / 100f
-        setMeasuredDimension(resolveSize((32.4f*factor).roundToInt(), widthMeasureSpec),
-            resolveSize((18f*factor).roundToInt(), heightMeasureSpec))
+        setMeasuredDimension(resolveSize((spec.baseWidthDp * (effW / spec.viewBoxWidth) * factor).roundToInt(), widthMeasureSpec),
+            resolveSize((spec.baseHeightDp * (effH / VIEW_BOX_HEIGHT) * factor).roundToInt(), heightMeasureSpec))
     }
 
     override fun onDraw(canvas: Canvas) {
-        val scale = min(width / 72f, height / 40f)
+        val spec = layoutSpec
+        val effW = spec.viewBoxWidth + insets.left + insets.right
+        val effH = VIEW_BOX_HEIGHT + insets.top + insets.bottom
+        val scale = min(width / effW, height / effH)
         if (scale <= 0f || drawingFailed) return
         val save = canvas.save()
         try {
-            canvas.translate((width - 72f*scale)/2, (height - 40f*scale)/2)
+            canvas.translate((width - effW * scale) / 2f + insets.left * scale,
+                (height - effH * scale) / 2f + insets.top * scale)
             canvas.scale(scale, scale)
             val lightInk = Color.luminance(tint or Color.BLACK) >= .5f
             val trackBase = if (lightInk) Color.WHITE else tint
@@ -122,35 +223,74 @@ class CombinedStatusClusterView(context: Context) : View(context) {
                 state.powerSave -> if (lightInk) 0xfffbbf24.toInt() else 0xffb56b00.toInt()
                 else -> tint
             }
-            val arcWidth = 3.4f * (config.arcThicknessPercent / 100f)
+            val arcScale = config.arcSizePercent / 100f
+            val arcSave = canvas.save()
+            if (arcScale != 1f) canvas.scale(arcScale, arcScale, spec.viewBoxWidth / 2f, VIEW_BOX_HEIGHT / 2f)
+            val arcWidth = spec.arcBaseWidth * (config.arcThicknessPercent / 100f) / arcScale
             stroke(track, arcWidth)
-            canvas.drawPath(top, paint); canvas.drawPath(bottom, paint)
+            canvas.drawPath(spec.top, paint); canvas.drawPath(spec.bottom, paint)
             stroke(accent, arcWidth)
-            arcProgress(canvas, topMeasure, state.battery.coerceAtMost(50)/50f)
-            arcProgress(canvas, bottomMeasure, (state.battery - 50).coerceAtLeast(0)/50f)
+            arcProgress(canvas, spec.topMeasure, state.battery.coerceAtMost(50)/50f)
+            arcProgress(canvas, spec.bottomMeasure, (state.battery - 50).coerceAtLeast(0)/50f)
+            canvas.restoreToCount(arcSave)
             val signalFactor = config.signalThicknessPercent / 100f
-            if (state.sim1 >= 0) drawSignal(canvas, soft, track, dim, pill, signalFactor)
+            if (state.sim1 >= 0) {
+                val signalSave = canvas.save()
+                try {
+                    canvas.translate(spec.signalOffsetX, spec.signalOffsetY)
+                    canvas.scale(spec.signalScale, spec.signalScale, 4.0f, 36.2f)
+                    val signalSize = config.signalSizePercent / 100f
+                    if (signalSize != 1f) canvas.scale(signalSize, signalSize, 17.5f, 27.5f)
+                    drawSignal(canvas, soft, track, dim, pill, signalFactor)
+                } finally { canvas.restoreToCount(signalSave) }
+            }
             val badge = state.cellLabel(config.networkSlotMode)
             val wifi = state.mergesWifi(config.networkSlotMode)
             val capsule = config.style == ClusterStyle.B3_TAPERED_DOTS_PILL
             if (badge.isNotEmpty() || wifi) {
+                val badgeScale = config.badgeSizePercent / 100f
+                val grow = (badgeScale - 1f).coerceAtLeast(0f)
+                val shiftX = grow * 2f
+                val shiftY = grow * 1.5f
                 if (capsule) {
-                    rect(canvas, 51.4f, 1.8f, 18.8f, 12.4f, 4.2f, pill)
+                    val base = spec.capsule
+                    val bounds = if (badgeScale == 1f) base else CapsuleSpec(
+                        base.x + base.width * (1f - badgeScale) / 2f + shiftX,
+                        base.y + base.height * (1f - badgeScale) / 2f + shiftY,
+                        base.width * badgeScale, base.height * badgeScale, base.radius * badgeScale)
+                    rect(canvas, bounds.x, bounds.y, bounds.width, bounds.height, bounds.radius, pill)
                     stroke(track, .9f * (.8f + .2f * signalFactor))
-                    canvas.drawRoundRect(51.4f, 1.8f, 70.2f, 14.2f, 4.2f, 4.2f, paint)
+                    canvas.drawRoundRect(bounds.x, bounds.y, bounds.x + bounds.width, bounds.y + bounds.height,
+                        bounds.radius, bounds.radius, paint)
                 }
-                if (wifi) drawWifi(canvas, if (capsule) tint else soft, track)
-                else lettering(canvas, badge, if (capsule) 60.8f else 61f, if (capsule) 8f else 8.2f,
-                    if (capsule) 9.8f else 10.8f, -.02f,
-                    if (capsule) tint else soft, badgeFace, if (capsule) 16.4f else 19f,
-                    extraTextStroke(config.badgeWeight, .52f))
+                if (wifi) drawWifi(canvas, if (capsule) tint else soft, track, spec, badgeScale, shiftX, shiftY)
+                else {
+                    val badgeText = if (capsule) spec.capsuleText else spec.bareText
+                    lettering(canvas, badge, badgeText.centerX + shiftX, badgeText.centerY + shiftY,
+                        badgeText.size * badgeScale, -.02f,
+                        if (capsule) tint else soft, badgeFace, min(badgeText.limit * badgeScale, spec.viewBoxWidth * .42f),
+                        extraTextStroke(config.badgeWeight, .52f, .63f))
+                }
             }
-            if (state.charging) { fill(accent); canvas.drawPath(bolt, paint) }
+            val numScale = config.numberSizePercent / 100f
+            if (state.charging) {
+                val boltSave = canvas.save()
+                if (numScale != 1f) {
+                    val boltScale = 1f + (numScale - 1f) * .55f
+                    canvas.translate(-(numScale - 1f).coerceAtLeast(0f) * 3f, 0f)
+                    canvas.scale(boltScale, boltScale, spec.boltX, spec.number.centerY - .2f)
+                }
+                fill(accent)
+                canvas.drawPath(spec.bolt, paint)
+                canvas.restoreToCount(boltSave)
+            }
             val threeDigit = state.battery >= 100
-            lettering(canvas, state.battery.toString(), if (state.charging) 38.2f else 36f, 20f,
-                if (threeDigit) 18.2f else 21.8f, if (threeDigit) -.04f else -.02f,
-                accent, numberFace, if (state.charging) 23.2f else 25.5f,
-                extraTextStroke(config.numberWeight, 1.05f))
+            val number = spec.number
+            lettering(canvas, state.battery.toString(), if (state.charging) number.chargingX else number.centerX,
+                number.centerY, (if (threeDigit) number.threeDigitSize else number.size) * numScale, if (threeDigit) -.04f else -.02f,
+                accent, numberFace,
+                min((if (state.charging) number.chargingLimit else number.limit) * numScale, spec.viewBoxWidth * .62f),
+                extraTextStroke(config.numberWeight, 1.05f, 1.15f))
         } catch (failure: Throwable) {
             val fallback = onDrawFailure ?: throw failure
             drawingFailed = true
@@ -160,10 +300,11 @@ class CombinedStatusClusterView(context: Context) : View(context) {
 
     private fun drawSignal(c: Canvas, soft: Int, track: Int, dim: Int, pill: Int, signalFactor: Float) {
         val single = state.sim2 < 0
-        val dotScale = 1f + (signalFactor - 1f) * .55f
+        val extra = signalExtra(config.signalThicknessPercent)
+        val dotScale = 1f + (min(signalFactor, 1.4f) - 1f) * .55f + .12f * extra
         val capsuleWidthScale = 1f + (signalFactor - 1f) * .65f
         if (!single && config.style == ClusterStyle.B4_DUAL_CAPSULES)
-            rect(c, 2.6f, 23.8f, 20f, 12.2f, 3.4f, pill)
+            rect(c, 2.6f - .35f * extra, 23.8f - .7f * extra, 20f + .7f * extra, 12.2f + 1.4f * extra, 3.4f, pill)
         for (i in 0..3) {
             val a = i < state.sim1
             val b = i < state.sim2
@@ -173,11 +314,11 @@ class CombinedStatusClusterView(context: Context) : View(context) {
                 ClusterStyle.B1_STEPPED_BARS -> {
                     val x = 4.4f + 4f*i
                     if (single) {
-                        val w = (2.5f * signalFactor).coerceIn(1.7f, 3.25f)
+                        val w = (2.5f * signalFactor).coerceIn(1.7f, 3.25f) + .45f * extra
                         scaledRect(c, x, 35.6f - SINGLE_BARS[i], 2.5f, SINGLE_BARS[i], w, SINGLE_BARS[i],
                             1.15f * signalFactor, ink)
                     } else {
-                        val w = (2.4f * signalFactor).coerceIn(1.65f, 3.1f)
+                        val w = (2.4f * signalFactor).coerceIn(1.65f, 3.1f) + .50f * extra
                         scaledRect(c, x, 28.4f - MAIN_BARS[i], 2.4f, MAIN_BARS[i], w, MAIN_BARS[i],
                             1.1f * signalFactor, ink)
                         scaledRect(c, x, 30.2f, 2.4f, SUB_BARS[i], w, SUB_BARS[i], 1.1f * signalFactor, subInk)
@@ -185,10 +326,10 @@ class CombinedStatusClusterView(context: Context) : View(context) {
                 }
                 ClusterStyle.B2_CONCENTRIC_ARCS -> {
                     val angle = (155 - 17*i).toFloat()
-                    if (single) gauge(c, 15f, angle, (3f * signalFactor).coerceIn(2f, 4.1f), ink)
+                    if (single) gauge(c, 15f, angle, (3f * signalFactor).coerceIn(2f, 4.1f) + 1.15f * extra, ink)
                     else {
-                        gauge(c, 16.5f, angle, (2.5f * signalFactor).coerceIn(1.7f, 3.35f), ink)
-                        gauge(c, 12.2f, angle, (2.2f * signalFactor).coerceIn(1.5f, 2.95f), subInk)
+                        gauge(c, 16.5f, angle, (2.5f * signalFactor).coerceIn(1.7f, 3.35f) + .80f * extra, ink)
+                        gauge(c, 12.2f, angle, (2.2f * signalFactor).coerceIn(1.5f, 2.95f) + .70f * extra, subInk)
                     }
                 }
                 ClusterStyle.B3_TAPERED_DOTS_PILL -> {
@@ -202,13 +343,13 @@ class CombinedStatusClusterView(context: Context) : View(context) {
                 ClusterStyle.B4_DUAL_CAPSULES -> {
                     val x = 4f + 4.6f*i
                     if (single) {
-                        val w = (3.4f * capsuleWidthScale).coerceIn(2.7f, 3.85f)
-                        val h = (3.2f * signalFactor).coerceIn(2.2f, 4.2f)
+                        val w = (3.4f * capsuleWidthScale).coerceIn(2.7f, 3.85f) + .45f * extra
+                        val h = (3.2f * signalFactor).coerceIn(2.2f, 4.2f) + 1.20f * extra
                         scaledRect(c, x, 28.4f, 3.4f, 3.2f, w, h, 1.4f * signalFactor, ink)
                     } else {
-                        val w = (3.3f * capsuleWidthScale).coerceIn(2.6f, 3.75f)
-                        val mainH = (2.9f * signalFactor).coerceIn(2f, 3.7f)
-                        val subH = (2.3f * signalFactor).coerceIn(1.6f, 3.05f)
+                        val w = (3.3f * capsuleWidthScale).coerceIn(2.6f, 3.75f) + .50f * extra
+                        val mainH = (2.9f * signalFactor).coerceIn(2f, 3.7f) + .95f * extra
+                        val subH = (2.3f * signalFactor).coerceIn(1.6f, 3.05f) + 1.00f * extra
                         scaledRect(c, x, 26f, 3.3f, 2.9f, w, mainH, 1.2f * signalFactor, ink)
                         scaledRect(c, x, 31.2f, 3.3f, 2.3f, w, subH, 1.1f * signalFactor, subInk)
                     }
@@ -217,11 +358,12 @@ class CombinedStatusClusterView(context: Context) : View(context) {
         }
     }
 
-    private fun drawWifi(c: Canvas, fg: Int, track: Int) {
+    private fun drawWifi(c: Canvas, fg: Int, track: Int, spec: LayoutSpec,
+                         size: Float, shiftX: Float, shiftY: Float) {
         val mark = c.save()
-        c.translate(60.8f, 7.6f)
-        c.scale(.88f, .88f)
-        val wifiFactor = .76f + (config.badgeWeight - 500) / 500f * .56f
+        c.translate(spec.wifiX + shiftX, spec.wifiY + shiftY)
+        c.scale(spec.wifiScale * size, spec.wifiScale * size)
+        val wifiFactor = wifiFactor(config.badgeWeight)
         val width = 2.1f * wifiFactor
         wifiArc(c, 7f, -1.5f, 9.5f, width, when (state.wifi) { 4 -> fg; 3 -> alpha(fg, .60f); else -> track })
         wifiArc(c, 4.4f, 1.3f, 6f, width, if (state.wifi >= 2) fg else track)
@@ -245,7 +387,10 @@ class CombinedStatusClusterView(context: Context) : View(context) {
         paint.strokeCap = Paint.Cap.ROUND
     }
 
-    private fun dot(c: Canvas, pts: FloatArray, i: Int, r: Float, inset: Float, width: Float, lit: Boolean, fg: Int, dim: Int) {
+    private fun dot(c: Canvas, pts: FloatArray, i: Int, rawRadius: Float, inset: Float, rawWidth: Float, lit: Boolean, fg: Int, dim: Int) {
+        // The largest legacy single-SIM dot already exceeds the new spacing cap.
+        val r = if (config.signalThicknessPercent <= 140) rawRadius else min(rawRadius, 2.28f)
+        val width = min(rawWidth, 1.85f)
         if (lit) fill(fg) else stroke(dim, width)
         // Keep the hollow ring within the same spacing budget as the lit dot.
         val radius = if (lit) r else r - maxOf(inset, width / 2f - .1f)
@@ -257,7 +402,9 @@ class CombinedStatusClusterView(context: Context) : View(context) {
         if (fraction > .01f && measure.getSegment(0f, measure.length*fraction, partial, true)) c.drawPath(partial, paint)
     }
 
-    private fun extraTextStroke(weight: Int, max: Float) = (weight - 700).coerceAtLeast(0) / 300f * max
+    private fun extraTextStroke(weight: Int, base: Float, extension: Float) =
+        if (weight <= 1000) (weight - 700).coerceAtLeast(0) / 300f * base
+        else base + (weight - 1000) / 500f * extension
 
     private fun lettering(c: Canvas, value: String, centerX: Float, centerY: Float, size: Float,
                           letterSpace: Float, color: Int, face: Typeface, limit: Float, extraStroke: Float) {
@@ -302,7 +449,47 @@ class CombinedStatusClusterView(context: Context) : View(context) {
     private fun stroke(color: Int, width: Float) { paint.style = Paint.Style.STROKE; paint.color = color; paint.strokeWidth = width }
     private fun alpha(color: Int, fraction: Float) = (color and 0xffffff) or ((Color.alpha(color)*fraction).roundToInt() shl 24)
 
+    private class CapsuleSpec(val x: Float, val y: Float, val width: Float, val height: Float, val radius: Float)
+
+    private class BadgeTextSpec(val centerX: Float, val centerY: Float, val size: Float, val limit: Float)
+
+    private class BatteryNumberSpec(
+        val centerX: Float,
+        val chargingX: Float,
+        val centerY: Float,
+        val size: Float,
+        val threeDigitSize: Float,
+        val limit: Float,
+        val chargingLimit: Float,
+    )
+
+    private class LayoutSpec(
+        val viewBoxWidth: Float,
+        val baseWidthDp: Float,
+        val baseHeightDp: Float,
+        val top: Path,
+        val bottom: Path,
+        val arcBaseWidth: Float,
+        val arcInset: Float,
+        val boltX: Float,
+        val capsule: CapsuleSpec,
+        val capsuleText: BadgeTextSpec,
+        val bareText: BadgeTextSpec,
+        val wifiX: Float,
+        val wifiY: Float,
+        val wifiScale: Float,
+        val bolt: Path,
+        val number: BatteryNumberSpec,
+        val signalScale: Float,
+        val signalOffsetX: Float,
+        val signalOffsetY: Float,
+    ) {
+        val topMeasure = PathMeasure(top, false)
+        val bottomMeasure = PathMeasure(bottom, false)
+    }
+
     companion object {
+        private const val VIEW_BOX_HEIGHT = 40f
         const val LIGHT_BAR_INK = 0xff161a20.toInt()
         const val DARK_BAR_INK = 0xfff5f7fa.toInt()
         private val SINGLE_BARS = floatArrayOf(3.6f, 5.6f, 7.6f, 9.6f)

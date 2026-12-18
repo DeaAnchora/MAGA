@@ -23,7 +23,7 @@ object MagaConfigBackup {
         fun description()=if(page==null) "旧版小白条（其他功能不变）" else "MAGA 全部配置 · 壁纸 ${page.configuredPages} 页 / 半径 ${page.maxRadius} · 置顶 ${notifications!!.pins.size} 个应用" +
             (toolboxTheme?.let { " · 工具箱 ${it.label()}（普通侧边栏${if(it.normalSidebar()) "同步" else "不同步"}）" } ?: " · 工具箱不变") +
             (statusBarCluster?.let { " · 状态栏合体${if(it.enabled) "开启" else "关闭"} / ${it.style.label} / " +
-                "${it.colorMode.label} / ${it.networkSlotMode.label} / ${it.scalePercent}%" }
+                "${it.proportion.label} / ${it.colorMode.label} / ${it.networkSlotMode.label} / ${it.scalePercent}%" }
                 ?: " · 状态栏合体不变")
     }
     @JvmStatic fun encode(bar:ConfigModel,page:Config,n:Notifications,version:String,time:Long,theme:Theme?=null,cluster:StatusBarClusterConfig?=null):String {
