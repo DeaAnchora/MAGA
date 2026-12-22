@@ -19,6 +19,9 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <provider android:name=".dualwallpaper.DualWallpaperAssetProvider"
+            android:authorities="io.maga.hyperos.dualwallpaper.assets"
+            android:exported="true" android:grantUriPermissions="true" />
         <activity android:name=".AboutActivity" android:exported="false" />
         <service android:name=".detect.BottomBarDetectorService" android:label="@string/detector_label"
             android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">

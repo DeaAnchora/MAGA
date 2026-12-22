@@ -3,6 +3,7 @@ package io.maga.hyperos.core
 import io.maga.hyperos.pageblur.Config
 import io.maga.hyperos.statusbar.*
 import org.json.JSONObject
+import io.maga.hyperos.dualwallpaper.DualWallpaperConfig
 import io.maga.hyperos.toolbox.ToolboxThemeStore.*
 import org.junit.Assert.*
 import org.junit.Test
@@ -108,6 +109,35 @@ class MagaConfigBackupTest {
         for (value in listOf(1, true, JSONObject(), "UNKNOWN", JSONObject.NULL)) {
             reject { it.put("statusBarCluster", StatusBarClusterConfig.DEFAULT.toJson().put("proportion", value)) }
         }
+    }
+    @Test fun dualBackupOnlyReplacesScalars() {
+        assertNull(MagaConfigBackup.parse(file()).dualWallpaper)
+        assertNull(MagaConfigBackup.parse(bar.toJson()).dualWallpaper)
+        val src = DualWallpaperConfig(enabled=true,portraitVersion="abcdef",landscapeVersion="123456")
+        val data = MagaConfigBackup.encode(bar,page,n,"1",10L,dualWallpaper=src)
+        assertFalse(data.contains("portraitVersion"))
+        assertFalse(data.contains("landscapeVersion"))
+        val parsed = MagaConfigBackup.parse(data)
+        val local = DualWallpaperConfig(portraitVersion="aa",landscapeVersion="bb")
+        assertEquals(local.copy(enabled=true),parsed.dualToApply(ConfigBackup.ImportMode.REPLACE,local))
+        assertNull(parsed.dualToApply(ConfigBackup.ImportMode.MERGE_KEEP_LOCAL,local))
+        reject { it.put("dualWallpaper",src.toBackupJson().put("enabled","true")) }
+        reject { it.put("dualWallpaper",JSONObject.NULL) }
+    }
+    @Test fun lockClockRoundTripAndLegacy() {
+        val config = io.maga.hyperos.lockclock.LockscreenClockConfig(true, false, -24, 50, 30, 26, true)
+        val parsed = MagaConfigBackup.parse(MagaConfigBackup.encode(bar,page,n,"1",10L,lockscreenClock=config))
+        assertEquals(config, parsed.lockscreenClockToApply(ConfigBackup.ImportMode.REPLACE))
+        assertTrue(parsed.description().contains(config.summaryText()))
+        assertNull(parsed.lockscreenClockToApply(ConfigBackup.ImportMode.MERGE_KEEP_LOCAL))
+        assertNull(MagaConfigBackup.parse(file()).lockscreenClockToApply(ConfigBackup.ImportMode.REPLACE))
+        assertNull(MagaConfigBackup.parse(bar.toJson()).lockscreenClock)
+    }
+    @Test fun rejectsInvalidClockSection() {
+        val config = io.maga.hyperos.lockclock.LockscreenClockConfig.DEFAULT
+        reject { it.put("lockscreenClock", JSONObject.NULL) }
+        reject { it.put("lockscreenClock", config.toJson().put("enabled", "true")) }
+        reject { it.put("lockscreenClock", config.toJson().put("landscapeOffsetY", 66)) }
     }
     private fun file()=MagaConfigBackup.encode(bar,page,n,"1.0.0",123L)
     private fun reject(change:(JSONObject)->Unit){val obj=JSONObject(file());change(obj);assertThrows(IllegalArgumentException::class.java){MagaConfigBackup.parse(obj.toString())}}

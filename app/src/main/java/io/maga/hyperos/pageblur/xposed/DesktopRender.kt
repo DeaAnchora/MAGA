@@ -1,5 +1,6 @@
 package io.maga.hyperos.pageblur.xposed
 
+import io.maga.hyperos.dualwallpaper.*
 import android.os.Handler
 import android.os.SystemClock
 import android.service.wallpaper.WallpaperService
@@ -156,9 +157,48 @@ internal class DesktopRender(
     private fun surfaceReady(): Boolean = hasSurface ||
         (owner.surfaceHolder.surface?.isValid == true).also { if (it) hasSurface = true }
 
-    fun shouldKeepEglWarm(): Boolean =
-        alive && config().enabled && (unlockFade != null || owner.isVisible) &&
-            !lockClearing && !locked() && surfaceReady()
+    @Volatile var anyAnimator: Any? = null
+    val orientation = OrientationTransitionStateMachine()
+    val dualRenderer = DualWallpaperGlRenderer()
+    private val dualPending = AtomicBoolean()
+    private val vsyncPending = AtomicBoolean()
+    fun dualActive() = orientation.sample(SystemClock.uptimeMillis()) != null
+
+    fun shouldKeepEglWarm(): Boolean = alive && (dualActive() ||
+        (config().enabled && (unlockFade != null || owner.isVisible) &&
+            !lockClearing && !locked() && surfaceReady()))
+
+    fun computeEffectiveRenderTarget(): RenderTarget {
+        val p = pass ?: return CLEAR
+        return if (!config().enabled || lockClearing || locked()) CLEAR else frameTarget(p)
+    }
+
+    fun requestDualFrame() {
+        if (!alive || !dualPending.compareAndSet(false,true)) return
+        if (!worker.post {
+            dualPending.set(false)
+            if (alive && surfaceReady()) runCatching {
+                (abi.animatorOf(renderer) ?: anyAnimator)?.let { abi.refresh.invoke(it) }
+            }.onFailure { Log.w(DUAL_TAG,"Refresh failed",it) }
+        }) dualPending.set(false)
+    }
+
+    fun dualDrawn(target: RenderTarget) {
+        pass?.lastFrame = target
+        pendingRefresh.set(false)
+        if (unlockFade != null) scheduleUnlockFrame() else request()
+    }
+
+    fun nextDualFrame() {
+        if (!vsyncPending.compareAndSet(false,true)) return
+        main.post {
+            Choreographer.getInstance().postFrameCallback {
+                vsyncPending.set(false)
+                // Always request the terminal frame, even if a sample just expired.
+                requestDualFrame()
+            }
+        }
+    }
 
     fun shouldKeepBitmapCacheWarm(): Boolean =
         alive && config().enabled && surfaceReady()
@@ -250,6 +290,8 @@ internal class DesktopRender(
     }
     fun finish() {
         alive = false
+        anyAnimator = null
+        orientation.reset()
         surface(false)
     }
 

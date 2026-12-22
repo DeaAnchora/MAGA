@@ -170,6 +170,15 @@ internal class ModulesPage(
                 Live(if (it.enabled) Status.ON else Status.OFF,
                     "${it.configuredPages} 页 · ${it.pageBlurStates.count { state -> state == '1' }} 页模糊 · 最大半径 ${it.maxRadius}")
             },
+            FeatureRegistry.DUAL_WALLPAPER to runCatching {
+                val dual = io.maga.hyperos.dualwallpaper.DualWallpaperStore.read(context)
+                val count = listOf(dual.portraitVersion,dual.landscapeVersion).count { it.isNotEmpty() }
+                Live(if (dual.enabled) Status.ON else Status.OFF, "已自定义 $count / 2 · ${dual.style.label}")
+            }.getOrNull(),
+            FeatureRegistry.LOCKSCREEN_CLOCK to runCatching {
+                val clock = io.maga.hyperos.lockclock.LockscreenClockStore.read(context)
+                Live(if (clock.enabled) Status.ON else Status.OFF, clock.summaryText())
+            }.getOrNull(),
             FeatureRegistry.TOOLBOX_THEME to runCatching {
                 val theme = io.maga.hyperos.toolbox.ToolboxThemeStore.read(context)
                 Live(if (theme.mode() == 0) Status.OFF else Status.ON, theme.label())

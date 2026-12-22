@@ -29,6 +29,7 @@ public final class MagaHookEntry implements IXposedHookLoadPackage {
             }
             case "io.maga.hyperos" -> attach("self",()->XposedBridge.hookMethod(Reflect.method(cl.loadClass("io.maga.hyperos.core.MagaModuleProbe"),"isSelfHooked"),XC_MethodReplacement.returnConstant(true)));
             case "com.android.systemui" -> {
+                attach("lockscreen-clock", () -> new io.maga.hyperos.lockclock.LockscreenClockHooks(cl));
                 attach("bar-ui", () -> new SystemUiHooks(cl));
                 attach("notif-ui", () -> new NotifPrioritySystemUiHooks(cl));
                 attach("statusbar-cluster", () -> new io.maga.hyperos.statusbar.StatusBarClusterHooks(cl));

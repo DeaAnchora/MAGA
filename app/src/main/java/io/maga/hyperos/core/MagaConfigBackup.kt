@@ -4,6 +4,8 @@ import io.maga.hyperos.notif.NotifPriorityStore
 import io.maga.hyperos.pageblur.Config
 import io.maga.hyperos.statusbar.StatusBarClusterConfig
 import io.maga.hyperos.toolbox.ToolboxThemeStore.Config as Theme
+import io.maga.hyperos.dualwallpaper.DualWallpaperConfig
+import io.maga.hyperos.lockclock.LockscreenClockConfig
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -12,7 +14,13 @@ object MagaConfigBackup {
     data class Notifications(val pinEnabled: Boolean,val importanceEnabled: Boolean,val pins:Set<String>) {
         fun merge(local: Notifications) = local.copy(pins=local.pins+pins)
     }
-    data class Snapshot(val bar:ConfigBackup.ParsedBackup,val page:Config?,val notifications:Notifications?,val toolboxTheme:Theme?=null,val statusBarCluster:StatusBarClusterConfig?=null) {
+    data class Snapshot(val bar:ConfigBackup.ParsedBackup,val page:Config?,val notifications:Notifications?,val toolboxTheme:Theme?=null,val statusBarCluster:StatusBarClusterConfig?=null,
+        val dualWallpaper:DualWallpaperConfig?=null, val lockscreenClock: LockscreenClockConfig? = null) {
+        fun lockscreenClockToApply(mode: ConfigBackup.ImportMode) =
+            lockscreenClock.takeIf { mode == ConfigBackup.ImportMode.REPLACE }
+        fun dualToApply(mode: ConfigBackup.ImportMode, local: DualWallpaperConfig) =
+            dualWallpaper?.takeIf { mode == ConfigBackup.ImportMode.REPLACE }?.copy(
+                portraitVersion = local.portraitVersion, landscapeVersion = local.landscapeVersion)
         fun config()=bar.config()
         fun wrappedFormat()=bar.wrappedFormat()
         fun backupVersion()=bar.backupVersion()
@@ -24,13 +32,16 @@ object MagaConfigBackup {
             (toolboxTheme?.let { " · 工具箱 ${it.label()}（普通侧边栏${if(it.normalSidebar()) "同步" else "不同步"}）" } ?: " · 工具箱不变") +
             (statusBarCluster?.let { " · 状态栏合体${if(it.enabled) "开启" else "关闭"} / ${it.style.label} / " +
                 "${it.proportion.label} / ${it.colorMode.label} / ${it.networkSlotMode.label} / ${it.scalePercent}%" }
-                ?: " · 状态栏合体不变")
+                ?: " · 状态栏合体不变") + (dualWallpaper?.let { " · 横竖屏壁纸 ${it.style.label}（不含图片）" } ?: "") +
+            (lockscreenClock?.let { " · 锁屏时钟 ${it.summaryText()}" } ?: "")
     }
-    @JvmStatic fun encode(bar:ConfigModel,page:Config,n:Notifications,version:String,time:Long,theme:Theme?=null,cluster:StatusBarClusterConfig?=null):String {
+    @JvmStatic fun encode(bar:ConfigModel,page:Config,n:Notifications,version:String,time:Long,theme:Theme?=null,cluster:StatusBarClusterConfig?=null,dualWallpaper:DualWallpaperConfig?=null, lockscreenClock: LockscreenClockConfig? = null):String {
         val json=JSONObject().put("format","MAGA").put("version",1)
             .put("pageBlur",JSONObject(page.values())).put("hyperBar",JSONObject(ConfigBackup.export(bar,version,time)))
             .apply { theme?.let { put("toolboxTheme",JSONObject().put("mode",it.mode()).put("normalSidebar",it.normalSidebar())) } }
             .apply { cluster?.let { put("statusBarCluster",it.toJson()) } }
+            .apply { lockscreenClock?.let { put("lockscreenClock", it.toJson()) } }
+            .apply { dualWallpaper?.let { put("dualWallpaper",it.toBackupJson()) } }
             .put("notifPriority",JSONObject().put("pinEnabled",n.pinEnabled).put("importanceEnabled",n.importanceEnabled).put("pins",JSONArray(NotifPriorityStore.encode(n.pins)))).toString(2)
         require(json.toByteArray().size<=ConfigBackup.MAX_BACKUP_BYTES){"备份超过 2 MB"};return json
     }
@@ -44,7 +55,9 @@ object MagaConfigBackup {
             require(page.values().all{(k,v)->values[k]==v}){"壁纸配置字段缺失或超出范围"}
             val n=root.getJSONObject("notifPriority");return Snapshot(ConfigBackup.parse(root.getJSONObject("hyperBar").toString()),page,
                 Notifications(n.get("pinEnabled") as Boolean,n.get("importanceEnabled") as Boolean,NotifPriorityStore.parse(n.getJSONArray("pins").toString())),ConfigBackup.toolboxTheme(root),
-                 if (root.has("statusBarCluster")) StatusBarClusterConfig.fromJson(root.getJSONObject("statusBarCluster")) else null)
+                 if (root.has("statusBarCluster")) StatusBarClusterConfig.fromJson(root.getJSONObject("statusBarCluster")) else null,
+                 if (root.has("dualWallpaper")) DualWallpaperConfig.fromBackupJson(root.getJSONObject("dualWallpaper")) else null,
+                 if (root.has("lockscreenClock")) LockscreenClockConfig.fromJsonStrict(root.getJSONObject("lockscreenClock")) else null)
         }catch(e:org.json.JSONException){throw IllegalArgumentException("备份缺少有效的配置段",e)}catch(e:ClassCastException){throw IllegalArgumentException("备份字段类型错误",e)}
     }
 }

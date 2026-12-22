@@ -1,8 +1,8 @@
 # MAGA — Make Android Great Again
 
-面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.2.1 (4)`。
+面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.3.0 (5)`。
 
-本版在 `1.2.0` 基础上为「状态栏信号电量合体」新增外观比例切换（紧致椭圆 / 宽幅大字）及四部分独立粗细与大小调节，覆盖桌面分页模糊、平板桌面增强、小白条优化、通知优先级修复、工具箱配色统一与状态栏信号电量合体六大功能。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
+本版在 `1.2.1` 基础上新增「横竖屏独立壁纸」与「平板锁屏时钟位置」两大功能，现已覆盖桌面分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面增强、小白条优化、通知优先级修复、工具箱配色统一与状态栏信号电量合体八大功能。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
 
 - **主模块**：Android 14（API 34）及以上，LSPosed API 93+。
 - **平板桌面增强**：另需 ARM64、Android 15（API 35）及以上、KernelSU 和支持 API 3 的 Zygisk Next。配套模块针对 HyperOS 4 Pad 的系统桌面 `com.miui.home` 版本 `801030343`，不作为其他功能的前置条件。
@@ -14,13 +14,15 @@
 | Xiaomi 17 Pro Max | HyperOS 4（`OS4.0.8.0.XPBCNXM`） | 17 | — |
 | Xiaomi Pad | HyperOS 4（`OS4.0.4.0.XAOCNXM`） | 17 | `801030343` |
 
-桌面分页模糊已在上述手机和平板上实机验证。不同 ROM 和系统应用版本的私有接口可能有差异，升级前请备份配置。
+桌面分页模糊、状态栏信号电量合体与工具箱配色统一已在上述手机和平板上实机验证；横竖屏独立壁纸、平板锁屏时钟位置与平板桌面增强已在 HyperOS 4 平板上实机验证。不同 ROM 和系统应用版本的私有接口可能有差异，升级前请备份配置。
 
 ## 作用域与功能
 
 | 功能 | LSPosed 作用域 | 用途 |
 | --- | --- | --- |
 | 桌面分页模糊 | `com.miui.miwallpaper`、`android` | 小米壁纸渲染与系统框架协同处理滑动和屏幕状态。 |
+| 横竖屏独立壁纸 | `com.miui.miwallpaper` | 为竖屏和横屏分别设置桌面壁纸，提供 GLES 3.0 旋转过渡与 Direct Boot 开机直启预热。 |
+| 平板锁屏时钟位置 | `com.android.systemui` | 在平板锁屏独立调节竖屏与横屏时钟位置，支持拖拽预览、九宫格预设与实时生效。 |
 | 平板桌面增强 | `android` | 系统框架通过 WMS 与运行在 `com.miui.home` 中的配套模块联动。 |
 | 小白条优化 | `android`、`com.android.systemui` | 按应用控制手势提示线及背景。 |
 | 通知优先级与重要程度修复 | `com.android.settings`、`com.android.systemui` | 恢复设置入口，调整通知排序和状态栏显示。 |
@@ -33,6 +35,21 @@
 可为 1–12 页桌面逐页选择清晰或模糊，支持「仅首页清晰」「全部模糊」「全部清晰」预设，以及超出配置页数时的默认策略。滑动时通过 GLES 实时插值，可调节模糊半径、过渡曲线和压暗强度。
 
 竖屏时可开启「锁定壁纸防横移」，固定壁纸裁切位置。屏幕旋转后，分页过渡保持连续。锁屏、息屏和息屏显示（AOD）期间防止误触发模糊；解锁时与 VSync 同步渐入。
+
+### 横竖屏独立壁纸
+
+为平板等支持旋转桌面的设备分别设置竖屏与横屏壁纸，直接接管小米原生壁纸进程 `com.miui.miwallpaper` 的 OpenGL ES 3.0 渲染通道，无需独立后台常驻服务；画面静止时为 0 FPS，切入应用、锁屏或息屏后自动释放 GPU 资源。
+
+- **旋转过渡动画**：内置「液态流光溶解」「柔焦旋流过渡」「静谧光晕渐变」「即时无动画」四种风格，可自定义过渡时长（350–1600 ms）、流动强度（20–160%）与柔焦峰值（20–150%）。
+- **视口与分页模糊兼容**：适配 HyperOS `FLAG_SCALED` 视口裁切与原厂压暗/饱和度曲线，与桌面分页模糊协同渲染无黑屏或异常缩放。
+- **开机直启预热**：本地缓存图与精简配置快照保存在壁纸进程的设备保护存储区（Direct Boot / DE），重启未解锁前即按当前方向优先解码预热，进桌面首帧即可显示模块壁纸。
+
+### 平板锁屏时钟位置
+
+允许在平板锁屏界面分别为竖屏和横屏自定义时钟位置，默认仅在平板宽度设备（`sw >= 600dp`）生效，可在面板中按需关闭限制。
+
+- **交互预览与快捷定位**：内置按方向比例绘制的锁屏预览画布（可选显示已导入的横竖屏壁纸底图），支持手指直接拖拽并附带吸附辅助线与触感反馈、3×3 九宫格快捷预设，以及 X（`-45%`～`+45%`）和 Y（`-20%`～`+65%`）双向滑块微调。
+- **双层同步与免重启生效**：通过布局偏移同步移动锁屏主时钟容器与前景日期/农历层，兼容 HyperOS 4 液态玻璃折射效果与原厂 Folme 过渡动画，保存后即时同步至 `com.android.systemui`，无需重启系统界面。
 
 ### 平板桌面增强
 
@@ -70,7 +87,7 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 ### 主模块（LSPosed）
 
-1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.2.1-release.apk`。
+1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.3.0-release.apk`。
 2. 在 LSPosed 中启用 **MAGA**，勾选上表所列推荐作用域，重启设备。
 3. 在「模块」页检查激活状态与权限。需要写入系统设置时，可通过 Root 授权，或执行 `adb shell pm grant io.maga.hyperos android.permission.WRITE_SECURE_SETTINGS`。
 4. 进入相应功能页启用所需选项。若分页模糊未收到滑动信号，可在页面内开启滑动信号、重启小米壁纸并检查回执。通知功能开启后，请重新进入系统通知设置页。
@@ -83,15 +100,17 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 ## 配置与备份
 
-「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表，`toolboxTheme` 保存工具箱材质模式与普通侧边栏同步开关，`statusBarCluster` 保存状态栏合体的开关、样式和调节参数。
+「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸分页模糊配置，`dualWallpaper` 保存横竖屏壁纸参数（不含图片文件），`lockscreenClock` 保存平板锁屏时钟偏移配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表，`toolboxTheme` 保存工具箱材质模式与普通侧边栏同步开关，`statusBarCluster` 保存状态栏合体的开关、样式和调节参数。
 
-- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，并合并置顶应用名单。工具箱与状态栏合体仅在「覆盖」且备份包含对应段时更新；缺少对应段时保留本地配置。
+- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，并合并置顶应用名单。横竖屏壁纸参数、锁屏时钟位置、工具箱与状态栏合体仅在「覆盖」且备份包含对应段时更新；缺少对应段时保留本地配置（覆盖导入横竖屏壁纸参数时会保留本地已导入的图片版本）。
 - 旧版 `HyperBarOpt` 备份支持封装格式和裸配置，不替换壁纸与通知配置。
 - 备份不包含系统通知渠道对象。导入不会批量改写渠道重要程度。
 
 | 存储位置 | 用途 |
 | --- | --- |
 | 模块私有首选项 `maga_page_blur_prefs` | 桌面分页模糊配置 |
+| 模块私有首选项 `maga_dual_wallpaper_prefs`（及壁纸进程 DE 缓存 `maga_dual_wp/`） | 横竖屏独立壁纸配置、开机直启快照与本地壁纸缓存 |
+| `Settings.Global`：`maga_lockscreen_clock_pos` | 平板锁屏时钟偏移配置（JSON） |
 | `Settings.Global`：`maga_bar_config`、`maga_bar_runtime` | 应用策略、平板桌面配置及运行状态 |
 | `Settings.Secure`：`maga_notif_pin_enabled`、`maga_notif_importance_enabled` | 通知置顶与渠道重要程度修复开关 |
 | `Settings.Secure`：`maga_notif_pin_v1` | 按用户保存的置顶应用包名列表 |
@@ -100,7 +119,7 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 ## 工程结构与构建
 
-主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`home/`、`notif/`、`toolbox/`、`statusbar/` 分别实现壁纸、平板桌面、通知、工具箱配色统一和状态栏信号电量合体；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
+主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`dualwallpaper/`、`lockclock/`、`home/`、`notif/`、`toolbox/`、`statusbar/` 分别实现壁纸分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面、通知、工具箱配色统一和状态栏信号电量合体；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
 
 ### APK 与单元测试
 

@@ -8,7 +8,7 @@ class FeatureRegistryTest {
     private val defaults = FeatureRegistry.features
 
     @Test fun registersOnlyRealModulesWithIconsAndScopes() {
-        assertEquals(listOf("wallpaper_blur", "tablet_home", "toolbox_theme", "hyper_bar", "notif_priority", "statusbar_cluster"), defaults.map { it.id })
+        assertEquals(listOf("wallpaper_blur", "dual_wallpaper", "lockscreen_clock", "tablet_home", "toolbox_theme", "hyper_bar", "notif_priority", "statusbar_cluster"), defaults.map { it.id })
         assertTrue(defaults.all { it.iconRes != 0 && it.scopes.isNotEmpty() })
     }
 
@@ -16,7 +16,7 @@ class FeatureRegistryTest {
         val extra = defaults.first().copy(id = "another_wallpaper")
         val result = FeatureRegistry.filterAndGroup(defaults.reversed() + extra, "   ")
         assertEquals(FeatureCategory.entries.toList(), result.map { it.category })
-        assertEquals(listOf("toolbox_theme", "tablet_home", "wallpaper_blur", "another_wallpaper"), result.first().features.map { it.id })
+        assertEquals(listOf("toolbox_theme", "tablet_home", "lockscreen_clock", "dual_wallpaper", "wallpaper_blur", "another_wallpaper"), result.first().features.map { it.id })
     }
 
     @Test fun matchesTitleSubtitleAndCategory() {
@@ -27,7 +27,7 @@ class FeatureRegistryTest {
 
     @Test fun matchesKeywordsAndScopesIgnoringCase() {
         assertEquals(listOf("hyper_bar"), matches("  hYpErBaR ").map { it.id })
-        assertEquals(listOf("hyper_bar", "notif_priority", "statusbar_cluster"), matches("COM.ANDROID.SYSTEMUI").map { it.id })
+        assertEquals(listOf("lockscreen_clock", "hyper_bar", "notif_priority", "statusbar_cluster"), matches("COM.ANDROID.SYSTEMUI").map { it.id })
     }
 
     @Test fun omitsEmptySectionsAndHandlesNoMatches() {
@@ -49,6 +49,20 @@ class FeatureRegistryTest {
             val entry = matches(keyword).single()
             assertEquals(FeatureRegistry.STATUSBAR_CLUSTER, entry.id)
             assertEquals(FeatureCategory.NOTIFICATION_STATUS, entry.category)
+            assertEquals(listOf("com.android.systemui"), entry.scopes)
+        }
+    }
+    @Test fun dualScope() {
+        val entry = matches("双壁纸").single()
+        assertEquals(FeatureRegistry.DUAL_WALLPAPER,entry.id)
+        assertEquals(FeatureCategory.DESKTOP_VISUAL,entry.category)
+        assertEquals(listOf("com.miui.miwallpaper"),entry.scopes)
+    }
+    @Test fun lockClockSearchAndScope() {
+        for (query in listOf("锁屏", "时钟", "KeyGuard", "lockscreen", "clock")) {
+            val entry = matches(query).single()
+            assertEquals(FeatureRegistry.LOCKSCREEN_CLOCK, entry.id)
+            assertEquals(FeatureCategory.DESKTOP_VISUAL, entry.category)
             assertEquals(listOf("com.android.systemui"), entry.scopes)
         }
     }

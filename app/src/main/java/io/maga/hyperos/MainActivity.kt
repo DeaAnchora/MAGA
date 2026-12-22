@@ -21,6 +21,11 @@ import com.google.android.material.navigation.NavigationBarView
 import io.maga.hyperos.notif.NotifPriorityStore
 import io.maga.hyperos.notif.NotificationPanel
 import io.maga.hyperos.pageblur.ui.WallpaperPanel
+import io.maga.hyperos.dualwallpaper.DualWallpaperPanel
+import io.maga.hyperos.lockclock.LockscreenClockPanel
+import io.maga.hyperos.dualwallpaper.WallpaperOrientation
+import androidx.activity.result.ActivityResultLauncher
+import androidx.activity.result.contract.ActivityResultContracts.OpenDocument
 import io.maga.hyperos.ui.AboutPage
 import io.maga.hyperos.ui.BackupActions
 import io.maga.hyperos.ui.FeatureDescriptor
@@ -45,6 +50,13 @@ class MainActivity : AppCompatActivity() {
     private var toolbox: io.maga.hyperos.toolbox.ToolboxThemePanel? = null
     private var statusBarCluster: io.maga.hyperos.statusbar.StatusBarClusterPanel? = null
     private var tablet: io.maga.hyperos.home.TabletHomePanel? = null
+    private var dual: DualWallpaperPanel? = null
+    private var lockscreenClock: LockscreenClockPanel? = null
+    private lateinit var portraitPicker: ActivityResultLauncher<Array<String>>
+    private lateinit var landscapePicker: ActivityResultLauncher<Array<String>>
+    private fun dualPanel() = dual ?: DualWallpaperPanel(this,ui) { o ->
+        (if (o == WallpaperOrientation.PORTRAIT) portraitPicker else landscapePicker).launch(arrayOf("image/*"))
+    }.also { dual = it }
     private var wallpaper: WallpaperPanel? = null
     private var notifications: NotificationPanel? = null
     private val about by lazy { AboutPage(this, ui).build() }
@@ -61,6 +73,12 @@ class MainActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        portraitPicker = registerForActivityResult(OpenDocument()) { uri ->
+            uri?.let { dualPanel().import(WallpaperOrientation.PORTRAIT,it) }
+        }
+        landscapePicker = registerForActivityResult(OpenDocument()) { uri ->
+            uri?.let { dualPanel().import(WallpaperOrientation.LANDSCAPE,it) }
+        }
         ui = MagaStyle(this)
         hyperBar = HyperBarPanel(this, ui, savedInstanceState, ::refreshScreens)
         backup = BackupActions(this, ui, hyperBar, savedInstanceState, ::refreshScreens)
@@ -142,6 +160,8 @@ class MainActivity : AppCompatActivity() {
             val page = when (current.id) {
                 FeatureRegistry.TOOLBOX_THEME -> (toolbox ?: io.maga.hyperos.toolbox.ToolboxThemePanel(this, ui).also { toolbox = it }).view
                 FeatureRegistry.TABLET_HOME -> (tablet ?: io.maga.hyperos.home.TabletHomePanel(this, ui).also { tablet = it }).view
+                FeatureRegistry.DUAL_WALLPAPER -> dualPanel().view
+                FeatureRegistry.LOCKSCREEN_CLOCK -> (lockscreenClock ?: LockscreenClockPanel(this, ui).also { lockscreenClock = it }).view
                 FeatureRegistry.WALLPAPER_BLUR -> (wallpaper ?: WallpaperPanel(this).also { it.build(); wallpaper = it }).view
                 FeatureRegistry.STATUSBAR_CLUSTER -> (statusBarCluster ?: io.maga.hyperos.statusbar.StatusBarClusterPanel(this, ui).also { statusBarCluster = it }).view
                 FeatureRegistry.HYPER_BAR -> hyperBar.view
@@ -172,6 +192,8 @@ class MainActivity : AppCompatActivity() {
             FeatureRegistry.TOOLBOX_THEME -> toolbox?.resume()
             FeatureRegistry.STATUSBAR_CLUSTER -> statusBarCluster?.resume()
             FeatureRegistry.TABLET_HOME -> tablet?.resume()
+            FeatureRegistry.DUAL_WALLPAPER -> dual?.resume()
+            FeatureRegistry.LOCKSCREEN_CLOCK -> lockscreenClock?.resume()
             FeatureRegistry.WALLPAPER_BLUR -> wallpaper?.onResume()
             FeatureRegistry.NOTIF_PRIORITY -> notifications?.resume()
         }
@@ -180,6 +202,8 @@ class MainActivity : AppCompatActivity() {
     private fun pauseDetail() {
         when (detail?.id) {
             FeatureRegistry.TABLET_HOME -> tablet?.pause()
+            FeatureRegistry.DUAL_WALLPAPER -> dual?.pause()
+            FeatureRegistry.LOCKSCREEN_CLOCK -> lockscreenClock?.pause()
             FeatureRegistry.WALLPAPER_BLUR -> wallpaper?.onPause()
             FeatureRegistry.NOTIF_PRIORITY -> notifications?.pause()
         }

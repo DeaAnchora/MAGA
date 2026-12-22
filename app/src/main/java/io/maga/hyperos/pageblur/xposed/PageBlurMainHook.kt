@@ -33,6 +33,7 @@ class PageBlurMainHook : IXposedHookLoadPackage {
 }
 
 internal class WallpaperHooks(private val abi: WallpaperAbi) {
+    @Volatile private var dual: io.maga.hyperos.dualwallpaper.DualWallpaperCoordinator? = null
     private val monitor = Any()
     private val states = IdentityHashMap<Any, DesktopRender>()
     private val main = Handler(Looper.getMainLooper())
@@ -139,7 +140,9 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
             runCatching {
                 hook(draw, before = { p ->
                     val keep = p.args[0] as? Boolean ?: return@hook
-                    if (shouldPromoteKeepEgl(keep, byImpl(p.thisObject)?.shouldKeepEglWarm() == true)) {
+                    val state = byImpl(p.thisObject) ?: return@hook
+                    if (!keep) dual?.changed(state,request=false)
+                    if (shouldPromoteKeepEgl(keep, state.shouldKeepEglWarm())) {
                         p.args[0] = true
                     }
                 })
@@ -150,6 +153,7 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
                 hook(changed, after = { p ->
                     if (!p.hasThrowable()) state(p.thisObject)?.let { s ->
                         s.invalidateFrame()
+                        dual?.changed(s)
                         capture(s, abi.animatorOf(s.renderer))
                         s.syncOffsets(spanEnabled, force = true)
                     }
@@ -161,6 +165,7 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
                 hook(changed, after = { p ->
                     if (!p.hasThrowable()) byImpl(p.thisObject)?.let { s ->
                         s.invalidateFrame()
+                        dual?.changed(s)
                         onMain { if (state(s.owner) === s) s.syncOffsets(spanEnabled, force = true) }
                     }
                 })
@@ -260,8 +265,14 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
         hook(abi.method(abi.engine, "onVisibilityChanged", Boolean::class.javaPrimitiveType!!), after = {
             if (it.hasThrowable()) return@hook
             val visible = it.args[0] == true
+            if (visible && (userUnlocked || application?.getSystemService(UserManager::class.java)?.isUserUnlocked == true)) {
+                userUnlocked = true
+                dual?.reloadIfPending()
+            }
             val s = state(it.thisObject) ?: (if (visible) bind(it.thisObject) else null) ?: return@hook
+            s.orientation.noteVisible(SystemClock.uptimeMillis())
             if (visible) {
+                dual?.changed(s)
                 capture(s, abi.animatorOf(s.renderer))
                 s.syncOffsets(spanEnabled)
                 checkType3(s)
@@ -370,6 +381,7 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
     }.getOrDefault(-1)
 
     private fun capture(s: DesktopRender, animator: Any?) {
+        s.anyAnimator = animator?.takeIf { abi.animatorBase.isInstance(it) }
         val glass = animator?.takeIf { abi.animator.isInstance(it) && abi.effectType.invoke(it) == 3 }
             ?.let(abi::glassOf)
         if (animator == null || glass == null) {
@@ -398,6 +410,10 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
         hook(abi.rendererDraw, before = { p ->
             val s = byRenderer(p.thisObject) ?: return@hook
             capture(s, abi.animatorOf(s.renderer))
+            if (dual?.draw(s) == true) {
+                p.result = null
+                return@hook
+            }
             s.beginFrame()?.let { p.setObjectExtra("pageblur.frame", it) }
         }, after = { p -> (p.getObjectExtra("pageblur.frame") as? DesktopRender.Frame)?.close() })
         hook(abi.draw, before = { p ->
@@ -556,6 +572,9 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
         registered = true
         val app = context.applicationContext ?: context
         application = app
+        runCatching {
+            dual = io.maga.hyperos.dualwallpaper.DualWallpaperCoordinator(app,::snapshot).also { it.register() }
+        }.onFailure { Log.w(TAG,"Dual wallpaper unavailable",it) }
         wallpaperUid = android.os.Process.myUid()
         app.contentResolver.registerContentObserver(Settings.Secure.getUriFor(SPAN), false, object : ContentObserver(main) {
             override fun onChange(selfChange: Boolean) { guarded { updateSpan() } }
@@ -566,6 +585,7 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
                 when {
                     action == Intent.ACTION_USER_UNLOCKED -> {
                         userUnlocked = true
+                        dual?.reload(force = true)
                         if (!reloadPrefs("user_unlocked", force = true)) {
                             readAndRestoreSpan()
                             snapshot().forEach { s -> guarded {
@@ -577,6 +597,7 @@ internal class WallpaperHooks(private val abi: WallpaperAbi) {
                     action == Intent.ACTION_SCREEN_OFF -> onLockChanged(true)
                     action == Intent.ACTION_USER_PRESENT -> {
                         userUnlocked = app.getSystemService(UserManager::class.java)?.isUserUnlocked == true
+                        if (userUnlocked) dual?.reloadIfPending()
                         if (userUnlocked && !hasLoadedUserConfig) reloadPrefs("user_present")
                         if (!spanEnabled && config.enabled && config.keepSpan) updateSpan()
                         onLockChanged(false)

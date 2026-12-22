@@ -137,7 +137,7 @@ internal class WallpaperAbi(private val loader: ClassLoader) {
 
     private val serviceField = Ref("f", engineService, impl)
     private val rendererField = Ref("H", renderer, renderer)
-    private val animatorField = Ref("mAnimator", animatorBase, animator)
+    private val animatorField = Ref("mAnimator", animatorBase, animatorBase)
     private val glassField = Ref("mBlurGlassAnimGLProgram", glass, glass)
     private val upField = Ref("mUpSamplingAnimGLProgram", up, up)
     private val handlerField = Ref("f", Handler::class.java, Handler::class.java)
@@ -158,6 +158,37 @@ internal class WallpaperAbi(private val loader: ClassLoader) {
     fun glassOf(owner: Any) = glassField.read(owner)
     fun handlerOf(owner: Any) = handlerField.read(owner) as? Handler
     fun initialShadow(owner: Any): Float = upField.read(owner)?.let { shadowField.getFloat(it) } ?: 0f
+
+    private val named = ConcurrentHashMap<Pair<Class<*>,String>,List<Field>>()
+    private fun read(obj: Any?, name: String): Any? {
+        obj ?: return null
+        val fields = named.getOrPut(obj.javaClass to name) {
+            generateSequence(obj.javaClass as Class<*>?) { it.superclass }.mapNotNull {
+                runCatching { it.getDeclaredField(name).apply { isAccessible = true } }.getOrNull()
+            }.take(1).toList()
+        }
+        return fields.firstOrNull()?.get(obj)
+    }
+
+    fun surfaceSize(renderer: Any) = runCatching {
+        (read(renderer,"mSurfaceSize") as? android.graphics.Rect)?.takeUnless { it.isEmpty }
+    }.getOrNull()
+
+    fun systemTexture(renderer: Any, animator: Any?, glass: Any?, w: Int, h: Int) = runCatching {
+        val id = (read(glass,"mMainTextureId") as? Int)?.takeIf { it > 0 } ?: sequenceOf(
+            glass, animator, read(animator,"mAnimImageGLProgram"), read(animator,"mGLProgram"),
+            read(renderer,"mAnimImageGLProgram")
+        ).filterNotNull().firstNotNullOfOrNull { program ->
+            (read(read(program,"mAnimImageGLWallpaper"),"mTextureId") as? Int)?.takeIf { it > 0 }
+        } ?: return@runCatching null
+        val size = runCatching dimensions@{
+            val tex = read(renderer,"mTexture") ?: return@dimensions null
+            generateSequence(tex.javaClass as Class<*>?) { it.superclass }.firstNotNullOfOrNull {
+                runCatching { method(it,"getTextureDimensions").invoke(tex) as? android.graphics.Rect }.getOrNull()
+            }
+        }.getOrNull()?.takeUnless { it.isEmpty }
+        io.maga.hyperos.dualwallpaper.WallpaperTexture(id,size?.width() ?: w,size?.height() ?: h)
+    }.getOrNull()
 
     fun method(owner: Class<*>, name: String, vararg args: Class<*>): Method =
         owner.getDeclaredMethod(name, *args).apply { isAccessible = true }

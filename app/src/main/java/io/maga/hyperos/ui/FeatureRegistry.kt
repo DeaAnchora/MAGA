@@ -24,6 +24,8 @@ data class FeatureSection(val category: FeatureCategory, val features: List<Feat
 
 object FeatureRegistry {
     const val WALLPAPER_BLUR = "wallpaper_blur"
+    const val DUAL_WALLPAPER = "dual_wallpaper"
+    const val LOCKSCREEN_CLOCK = "lockscreen_clock"
     const val TOOLBOX_THEME = "toolbox_theme"
     const val TABLET_HOME = "tablet_home"
     const val HYPER_BAR = "hyper_bar"
@@ -34,6 +36,12 @@ object FeatureRegistry {
         FeatureDescriptor(WALLPAPER_BLUR, FeatureCategory.DESKTOP_VISUAL, "桌面分页模糊",
             "逐页设置壁纸模糊与解锁渐入", listOf("壁纸", "wallpaper", "blur", "滑动信号", "小米壁纸"),
             listOf("com.miui.miwallpaper"), R.drawable.ic_mod_wallpaper),
+        FeatureDescriptor(DUAL_WALLPAPER, FeatureCategory.DESKTOP_VISUAL, "横竖屏独立壁纸",
+            "分别选择竖屏与横屏壁纸，旋转时柔焦流动", listOf("双壁纸", "液态流光", "dual wallpaper", "小米壁纸"),
+            listOf("com.miui.miwallpaper"), R.drawable.ic_mod_dual_wallpaper),
+        FeatureDescriptor(LOCKSCREEN_CLOCK, FeatureCategory.DESKTOP_VISUAL, "平板锁屏时钟位置",
+            "分别自定义竖屏与横屏锁屏时钟位置", listOf("锁屏", "时钟", "位置", "平板", "横竖屏", "lockscreen", "clock", "keyguard", "系统界面"),
+            listOf("com.android.systemui"), R.drawable.ic_mod_lockscreen_clock),
         FeatureDescriptor(TABLET_HOME, FeatureCategory.DESKTOP_VISUAL, "平板桌面",
             "单应用图标放大与文件夹占格调整", listOf("HYOS", "图标", "文件夹", "拖拽"),
             listOf("android", "com.miui.home"), R.drawable.ic_mod_wallpaper),
