@@ -29,6 +29,7 @@ internal class DesktopRender(
     private val config: () -> Config,
     private val locked: () -> Boolean,
     val syntheticGlass: () -> Boolean,
+    private val systemEffect: () -> Int = { -1 },
 ) {
     @Volatile var pass: Pass? = null
     @Volatile var page: Float? = null
@@ -326,17 +327,19 @@ internal class DesktopRender(
 
     fun wantPanLock(): Boolean {
         val settings = config()
-        return alive && settings.enabled && settings.lockPan && abi.rendererPanCandidate()
+        return alive && settings.enabled && settings.lockPan && abi.rendererPanCandidate(systemEffect())
     }
 
     fun rebuildCrop(): Boolean {
+        val sourceField = abi.imageSource ?: return false
+        val updateMethod = abi.updateImage ?: return false
         if (!alive || !surfaceReady() || abi.implOf(owner) !== impl || !pendingCrop.compareAndSet(false, true)) return false
         val queued = main.post {
             try {
                 if (!alive || !surfaceReady() || abi.implOf(owner) !== impl) return@post
-                val source = abi.imageSource.get(impl) as? String ?: return@post
+                val source = sourceField.get(impl) as? String ?: return@post
                 // Reuse the OEM texture/SurfaceHolder resize path (DesktopImageEngineImpl.onWallpaperUpdate).
-                abi.updateImage.invoke(impl, source, android.app.WallpaperManager.FLAG_SYSTEM)
+                updateMethod.invoke(impl, source, android.app.WallpaperManager.FLAG_SYSTEM)
             } catch (e: Exception) { Log.w(TAG, "Could not refresh desktop crop; restart wallpaper to apply", e) }
             finally { pendingCrop.set(false) }
         }

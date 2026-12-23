@@ -2,6 +2,9 @@ package io.maga.hyperos.pageblur
 
 import android.content.SharedPreferences
 import android.os.Bundle
+import org.json.JSONObject
+import org.json.JSONTokener
+import java.util.Properties
 import kotlin.math.floor
 
 const val MODULE = "io.maga.hyperos"
@@ -9,6 +12,7 @@ const val WALLPAPER = "com.miui.miwallpaper"
 const val PREFS = "maga_page_blur_prefs"
 const val TAG = "HyperPageBlur"
 const val GLOBAL_LOCK_PAN = "maga_page_blur_lock_pan"
+const val GLOBAL_PAGE_BLUR_CONFIG = "maga_page_blur_config"
 const val SPAN = "pref_key_wallpaper_screen_scrolled_span"
 const val EFFECT = "wallpaper_effect_type_1"
 const val ACTION_SETTINGS_CHANGED = "$MODULE.ACTION_SETTINGS_CHANGED"
@@ -98,11 +102,61 @@ data class Config(
         } }
     }
 
+    fun toProperties(): Properties = Properties().also { properties ->
+        values().forEach { (key, value) -> properties.setProperty(key, value.toString()) }
+    }
+
+    fun toJsonString(): String = JSONObject(values()).toString()
+
     companion object {
         fun from(prefs: SharedPreferences): Config = from(prefs.all)
         internal fun from(values: Map<String, *>) = decode(values::get, values::containsKey)
+        @JvmStatic
         @Suppress("DEPRECATION")
         fun from(bundle: Bundle) = decode(bundle::get, bundle::containsKey)
+
+        fun fromProperties(properties: Properties): Config {
+            val map = LinkedHashMap<String, Any?>(properties.size)
+            fun putBool(key: String) {
+                if (properties.containsKey(key)) map[key] = properties.getProperty(key)?.toBooleanStrictOrNull()
+            }
+            fun putInt(key: String) {
+                if (properties.containsKey(key)) map[key] = properties.getProperty(key)?.toIntOrNull()
+            }
+            fun putStr(key: String) {
+                if (properties.containsKey(key)) map[key] = properties.getProperty(key)
+            }
+            putBool("enabled")
+            putInt("maxRadius")
+            putStr("curve")
+            putStr("pageBlurStates")
+            putBool("blurBeyond")
+            putBool("lockPan")
+            putBool("smoothLight")
+            putBool("debug")
+            putBool("keepSpan")
+            putInt("darkening")
+            putInt("homePageIndex")
+            putBool("onlyRightOfHome")
+            return from(map)
+        }
+
+        @JvmStatic
+        fun fromJsonString(raw: String?): Config? = runCatching {
+            val trimmed = raw?.trim() ?: return null
+            if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
+            val tokener = JSONTokener(trimmed)
+            val json = tokener.nextValue() as? JSONObject ?: return null
+            if (tokener.nextClean() != '\u0000' || json.length() == 0) return null
+            val values = LinkedHashMap<String, Any?>(json.length())
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = json.get(key)
+                values[key] = if (value === JSONObject.NULL) null else value
+            }
+            from(values)
+        }.getOrNull()
 
         private fun sanitizePages(states: String?): String = states.orEmpty()
             .filter { it == '0' || it == '1' }.take(MAX_CONFIGURED_PAGES)

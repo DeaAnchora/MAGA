@@ -1,6 +1,5 @@
 package io.maga.hyperos.ui
 
-import android.content.Context
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -15,8 +14,7 @@ import io.maga.hyperos.R
 import io.maga.hyperos.core.ConfigStore
 import io.maga.hyperos.notif.NotifPriorityStore
 import io.maga.hyperos.notif.SecurePrefs
-import io.maga.hyperos.pageblur.Config
-import io.maga.hyperos.pageblur.PREFS
+import io.maga.hyperos.pageblur.PageBlurStore
 import io.maga.hyperos.scan.BatchScanState
 import io.maga.hyperos.ui.MagaStyle.Tone
 
@@ -151,7 +149,7 @@ internal class ModulesPage(
     }
 
     private fun readSnapshot(): Snapshot {
-        val wallpaper = runCatching { Config.from(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)) }.getOrNull()
+        val wallpaper = runCatching { PageBlurStore.read(context) }.getOrNull()
         val bar = runCatching { ConfigStore.read(context).model }.getOrNull()
         val priority = runCatching {
             val pinsEnabled = SecurePrefs.on(context, NotifPriorityStore.PIN)

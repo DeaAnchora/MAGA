@@ -55,4 +55,43 @@ class DualWallpaperConfigTest {
             assertThrows(IllegalArgumentException::class.java) { DualWallpaperConfig.fromBackupJson(json) }
         }
     }
+    @Test fun jsonStringRoundTripIncludesImageVersions() {
+        for (style in TransitionStyle.entries) {
+            val config = DualWallpaperConfig(
+                enabled = true,
+                style = style,
+                durationMs = 1150,
+                flowIntensity = 75,
+                blurPeak = 130,
+                portraitVersion = "a1b2c3d4e5f60708",
+                landscapeVersion = "0F_9-AB",
+                debug = true
+            )
+            val raw = config.toJsonString()
+            assertTrue(raw.contains("portraitVersion"))
+            assertTrue(raw.contains("landscapeVersion"))
+            assertEquals(config, DualWallpaperConfig.fromJsonString(raw))
+        }
+    }
+    @Test fun jsonStringRejectsMalformedOrEmptyAndClampsValidObjects() {
+        for (raw in listOf(null, "", "   ", "{}", "[]", "123", "true", "\"x\"", "{bad", "{\"enabled\":true} trailing")) {
+            assertNull("Expected null for input: $raw", DualWallpaperConfig.fromJsonString(raw))
+        }
+        val clamped = DualWallpaperConfig.fromJsonString(
+            """{"enabled":true,"style":"INVALID","durationMs":2000,"flowIntensity":10,"blurPeak":999,"portraitVersion":"../a_2-!Z","landscapeVersion":"${"F".repeat(64)}","debug":true}"""
+        )
+        assertEquals(
+            DualWallpaperConfig(
+                enabled = true,
+                style = TransitionStyle.LIQUID_FLOW,
+                durationMs = 1600,
+                flowIntensity = 20,
+                blurPeak = 150,
+                portraitVersion = "a_2-",
+                landscapeVersion = "F".repeat(32),
+                debug = true
+            ),
+            clamped
+        )
+    }
 }

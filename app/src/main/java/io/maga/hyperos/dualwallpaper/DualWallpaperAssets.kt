@@ -20,6 +20,7 @@ internal fun File.replaceAtomically(write: (File) -> Unit) {
 object DualWallpaperAssets {
     data class ImportResult(val versionHex16: String, val width: Int, val height: Int, val fileBytes: Long)
     internal fun file(c: Context, o: WallpaperOrientation) = File(c.filesDir, "dual_wallpaper/${o.name.lowercase()}.jpg")
+    val configUri: Uri get() = Uri.parse("content://$DUAL_ASSET_AUTHORITY")
     fun assetUri(orientation: WallpaperOrientation): Uri = Uri.parse("content://$DUAL_ASSET_AUTHORITY/${orientation.name.lowercase()}")
 
     internal fun decode(maxEdge: Int, exif: Boolean = false, open: () -> InputStream): Bitmap {

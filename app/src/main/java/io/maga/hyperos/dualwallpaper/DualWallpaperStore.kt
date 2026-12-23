@@ -3,16 +3,32 @@ package io.maga.hyperos.dualwallpaper
 import android.app.BroadcastOptions
 import android.content.*
 import android.os.Bundle
+import android.provider.Settings
+import io.maga.hyperos.core.ConfigStore
 import io.maga.hyperos.pageblur.WALLPAPER
 
 internal object DualWallpaperStore {
-    @Suppress("DEPRECATION")
-    private fun prefs(c: Context) = runCatching {
-        c.getSharedPreferences(DUAL_WALLPAPER_PREFS,Context.MODE_WORLD_READABLE)
-    }.getOrElse { c.getSharedPreferences(DUAL_WALLPAPER_PREFS,Context.MODE_PRIVATE) }
-    fun read(c: Context) = DualWallpaperConfig.from(prefs(c))
+    private fun prefs(c: Context) = c.getSharedPreferences(DUAL_WALLPAPER_PREFS, Context.MODE_PRIVATE)
+    fun hasLocalConfig(c: Context): Boolean = prefs(c).all.isNotEmpty()
+    fun read(c: Context): DualWallpaperConfig {
+        val local = prefs(c)
+        if (local.all.isNotEmpty()) return DualWallpaperConfig.from(local)
+        val global = runCatching {
+            Settings.Global.getString(c.contentResolver, GLOBAL_DUAL_WALLPAPER_CONFIG)
+        }.getOrNull()
+        return DualWallpaperConfig.fromJsonString(global) ?: DualWallpaperConfig()
+    }
     fun write(c: Context, config: DualWallpaperConfig) {
         config.write(prefs(c))
+        val appContext = c.applicationContext ?: c
+        val json = config.toJsonString()
+        ConfigStore.APP_WRITER.execute {
+            runCatching {
+                if (ConfigStore.hasWritePermission(appContext)) {
+                    Settings.Global.putString(appContext.contentResolver, GLOBAL_DUAL_WALLPAPER_CONFIG, json)
+                }
+            }
+        }
         send(c,ACTION_DUAL_WALLPAPER_CHANGED,config)
     }
     fun send(c: Context, action: String, config: DualWallpaperConfig? = null, reply: ((Bundle?) -> Unit)? = null) {

@@ -1,10 +1,10 @@
 # MAGA — Make Android Great Again
 
-面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.3.0 (5)`。
+面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.3.1 (6)`。
 
-本版在 `1.2.1` 基础上新增「横竖屏独立壁纸」与「平板锁屏时钟位置」两大功能，现已覆盖桌面分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面增强、小白条优化、通知优先级修复、工具箱配色统一与状态栏信号电量合体八大功能。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
+本版在 `1.3.0` 基础上重点升级了小米壁纸跨机型 R8 抗混淆动态解析与优雅降级、彻底移除了 LSPosed v2.x 已废弃的 `xposedsharedprefs` / `MODE_WORLD_READABLE` 共享配置（兼顾 LSPosed 1.9 / 1.10 与 2.x 全版本兼容），并优化了平板横屏下「桌面分页模糊」预览卡片的排版与比例。现已覆盖桌面分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面增强、小白条优化、通知优先级修复、工具箱配色统一与状态栏信号电量合体八大功能。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
 
-- **主模块**：Android 14（API 34）及以上，LSPosed API 93+。
+- **主模块**：Android 14（API 34）及以上，LSPosed API 82+（兼容 LSPosed 1.9 / 1.10 与 2.x，不依赖已废弃的 `xposedsharedprefs`）。
 - **平板桌面增强**：另需 ARM64、Android 15（API 35）及以上、KernelSU 和支持 API 3 的 Zygisk Next。配套模块针对 HyperOS 4 Pad 的系统桌面 `com.miui.home` 版本 `801030343`，不作为其他功能的前置条件。
 
 ## 实机验证环境
@@ -87,7 +87,7 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 ### 主模块（LSPosed）
 
-1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.3.0-release.apk`。
+1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.3.1-release.apk`。
 2. 在 LSPosed 中启用 **MAGA**，勾选上表所列推荐作用域，重启设备。
 3. 在「模块」页检查激活状态与权限。需要写入系统设置时，可通过 Root 授权，或执行 `adb shell pm grant io.maga.hyperos android.permission.WRITE_SECURE_SETTINGS`。
 4. 进入相应功能页启用所需选项。若分页模糊未收到滑动信号，可在页面内开启滑动信号、重启小米壁纸并检查回执。通知功能开启后，请重新进入系统通知设置页。
@@ -108,8 +108,8 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 | 存储位置 | 用途 |
 | --- | --- |
-| 模块私有首选项 `maga_page_blur_prefs` | 桌面分页模糊配置 |
-| 模块私有首选项 `maga_dual_wallpaper_prefs`（及壁纸进程 DE 缓存 `maga_dual_wp/`） | 横竖屏独立壁纸配置、开机直启快照与本地壁纸缓存 |
+| 模块私有首选项 `maga_page_blur_prefs`、`Settings.Global`（`maga_page_blur_config`、`maga_page_blur_lock_pan`）及壁纸进程 DE 缓存 `maga_page_blur/` | 桌面分页模糊配置与开机直启快照（通过 UID 鉴权 ContentProvider 与有序广播同步） |
+| 模块私有首选项 `maga_dual_wallpaper_prefs`、`Settings.Global`（`maga_dual_wallpaper_config`）及壁纸进程 DE 缓存 `maga_dual_wp/` | 横竖屏独立壁纸配置、开机直启快照与本地壁纸缓存（通过 UID 鉴权 ContentProvider 与有序广播同步） |
 | `Settings.Global`：`maga_lockscreen_clock_pos` | 平板锁屏时钟偏移配置（JSON） |
 | `Settings.Global`：`maga_bar_config`、`maga_bar_runtime` | 应用策略、平板桌面配置及运行状态 |
 | `Settings.Secure`：`maga_notif_pin_enabled`、`maga_notif_importance_enabled` | 通知置顶与渠道重要程度修复开关 |

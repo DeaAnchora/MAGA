@@ -1,6 +1,5 @@
 package io.maga.hyperos.pageblur.ui
 
-import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.LinearGradient
@@ -20,6 +19,15 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
 import io.maga.hyperos.ui.MagaStyle
+import kotlin.math.roundToInt
+
+internal fun pagePreviewColumns(screenWidthDp: Int): Int = if (screenWidthDp >= 600) 4 else 3
+
+internal fun pagePreviewHeightPx(widthPx: Int, minHeightPx: Int, maxHeightPx: Int): Int {
+    if (widthPx <= 0) return minHeightPx
+    val ceiling = maxOf(minHeightPx, maxHeightPx)
+    return (widthPx * 0.64f).roundToInt().coerceIn(minHeightPx, ceiling)
+}
 
 internal fun MagaStyle.disclosureRow(
     title: String,
@@ -102,6 +110,12 @@ internal class SegmentedControl(
         render()
     }
 
+    fun setSelectedIndex(index: Int) {
+        if (index !in segments.indices || index == selection) return
+        selection = index
+        render()
+    }
+
     private fun render() {
         segments.forEachIndexed { index, segment ->
             val active = index == selection
@@ -176,7 +190,7 @@ internal class PagePreviewCard(
             addView(live)
         }
         addView(header, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
-        addView(preview, LayoutParams(LayoutParams.MATCH_PARENT, ui.dp(62)).apply { topMargin = ui.dp(7) })
+        addView(preview, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(7) })
         addView(state, LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply { topMargin = ui.dp(7) })
         listOf(header, preview, state).forEach { it.importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS }
     }
@@ -209,7 +223,11 @@ private class WallpaperPreview(ui: MagaStyle) : View(ui.context) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val frame = RectF(0f, 0f, 100f, 76f)
-    private val corners = Path().apply { addRoundRect(frame, 12f, 12f, Path.Direction.CW) }
+    private val viewBounds = RectF()
+    private val clipPath = Path()
+    private val minHeightPx = ui.dp(62)
+    private val maxHeightPx = ui.dp(136)
+    private val cornerRadiusPx = ui.px(10f)
     private val sky = gradient(0xff3489f8.toInt(), 0xffb4e9ff.toInt())
     private val haze = gradient(0xff667cf0.toInt(), 0xff9cbfff.toInt())
     private val snow = gradient(Color.WHITE, 0xffa2d9ff.toInt())
@@ -221,16 +239,52 @@ private class WallpaperPreview(ui: MagaStyle) : View(ui.context) {
     private val snowPeaks = polygon(0f, 58f, 28f, 37f, 44f, 51f, 67f, 26f, 100f, 57f, 100f, 76f, 0f, 76f)
     private val foreground = polygon(0f, 67f, 21f, 55f, 40f, 63f, 65f, 53f, 100f, 66f, 100f, 76f, 0f, 76f)
 
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val h = pagePreviewHeightPx(w, minHeightPx, maxHeightPx)
+        setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(h, heightMeasureSpec))
+    }
+
+    override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
+        super.onSizeChanged(w, h, oldw, oldh)
+        viewBounds.set(0f, 0f, w.toFloat(), h.toFloat())
+        clipPath.reset()
+        clipPath.addRoundRect(viewBounds, cornerRadiusPx, cornerRadiusPx, Path.Direction.CW)
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (width <= 0 || height <= 0) return
+        val w = width.toFloat()
+        val h = height.toFloat()
         canvas.save()
-        canvas.scale(width / frame.width(), height / frame.height())
-        canvas.clipPath(corners)
+        canvas.clipPath(clipPath)
+
+        val bgScale = maxOf(w / frame.width(), h / frame.height())
+        val bgDx = (w - frame.width() * bgScale) * 0.5f
+        val bgDy = (h - frame.height() * bgScale) * if (blurred) 0.5f else 0.62f
+        canvas.save()
+        canvas.translate(bgDx, bgDy)
+        canvas.scale(bgScale, bgScale)
+        paint.style = Paint.Style.FILL
         paint.color = Color.WHITE
         paint.shader = if (blurred) haze else sky
         canvas.drawRect(frame, paint)
         paint.shader = null
-        if (blurred) drawHaze(canvas) else drawClear(canvas)
+        if (blurred) drawHazeBackdrop(canvas) else drawClear(canvas)
+        canvas.restore()
+
+        if (blurred) {
+            val fgScale = minOf(w / frame.width(), h / frame.height())
+            val fgDx = (w - frame.width() * fgScale) * 0.5f
+            val fgDy = (h - frame.height() * fgScale) * 0.5f
+            canvas.save()
+            canvas.translate(fgDx, fgDy)
+            canvas.scale(fgScale, fgScale)
+            drawHazeGlass(canvas)
+            canvas.restore()
+        }
+
         canvas.restore()
     }
 
@@ -250,12 +304,16 @@ private class WallpaperPreview(ui: MagaStyle) : View(ui.context) {
         canvas.drawRoundRect(40f, 69f, 62f, 70.5f, 1f, 1f, paint)
     }
 
-    private fun drawHaze(canvas: Canvas) {
+    private fun drawHazeBackdrop(canvas: Canvas) {
         for (blob in blobs) {
             paint.shader = blob
             canvas.drawRect(frame, paint)
         }
         paint.shader = null
+    }
+
+    private fun drawHazeGlass(canvas: Canvas) {
+        paint.style = Paint.Style.FILL
         paint.color = 0x35ffffff
         canvas.drawRoundRect(21f, 18f, 79f, 57f, 9f, 9f, paint)
         paint.color = 0x55ffffff

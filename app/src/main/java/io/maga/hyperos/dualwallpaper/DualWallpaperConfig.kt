@@ -3,11 +3,17 @@ package io.maga.hyperos.dualwallpaper
 import android.content.SharedPreferences
 import android.os.Bundle
 import org.json.JSONObject
+import org.json.JSONTokener
 import java.util.Properties
 
 const val DUAL_WALLPAPER_PREFS = "maga_dual_wallpaper_prefs"
 const val DUAL_TAG = "HyperDualWallpaper"
 const val DUAL_ASSET_AUTHORITY = "io.maga.hyperos.dualwallpaper.assets"
+const val GLOBAL_DUAL_WALLPAPER_CONFIG = "maga_dual_wallpaper_config"
+const val METHOD_GET_PAGE_BLUR_CONFIG = "get_page_blur_config"
+const val METHOD_GET_DUAL_CONFIG = "get_dual_wallpaper_config"
+const val EXTRA_HAS_CONFIG = "has_config"
+const val EXTRA_CONFIG = "config"
 const val ACTION_DUAL_WALLPAPER_CHANGED = "io.maga.hyperos.ACTION_DUAL_WALLPAPER_CHANGED"
 const val ACTION_DUAL_WALLPAPER_PING = "io.maga.hyperos.ACTION_DUAL_WALLPAPER_PING"
 const val ACTION_DUAL_WALLPAPER_TEST_TRANSITION = "io.maga.hyperos.ACTION_DUAL_WALLPAPER_TEST_TRANSITION"
@@ -56,6 +62,7 @@ data class DualWallpaperConfig(
     fun toProperties(): Properties = Properties().also { properties ->
         values().forEach { (key, value) -> properties.setProperty(key, value.toString()) }
     }
+    fun toJsonString(): String = JSONObject(values()).toString()
     fun toBackupJson() = JSONObject(scalars())
     companion object {
         private fun clean(v: Any?) = (v as? String).orEmpty().filter { it in "0123456789abcdefABCDEF_-" }.take(32)
@@ -79,6 +86,21 @@ data class DualWallpaperConfig(
             "landscapeVersion" to properties.getProperty("landscapeVersion"),
             "debug" to properties.getProperty("debug")?.toBooleanStrictOrNull()
         ))
+        fun fromJsonString(raw: String?): DualWallpaperConfig? = runCatching {
+            val trimmed = raw?.trim() ?: return null
+            if (trimmed.isEmpty() || !trimmed.startsWith("{")) return null
+            val tokener = JSONTokener(trimmed)
+            val json = tokener.nextValue() as? JSONObject ?: return null
+            if (tokener.nextClean() != '\u0000' || json.length() == 0) return null
+            val fields = LinkedHashMap<String, Any?>(json.length())
+            val keys = json.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = json.get(key)
+                fields[key] = if (value === JSONObject.NULL) null else value
+            }
+            from(fields)
+        }.getOrNull()
         fun fromBackupJson(json: JSONObject): DualWallpaperConfig {
             val fields = json.keys().asSequence().associateWith { json.get(it) }
             return from(fields).also { require(it.scalars() == fields) { "横竖屏壁纸配置无效" } }

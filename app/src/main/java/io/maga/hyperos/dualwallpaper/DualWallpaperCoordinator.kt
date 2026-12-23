@@ -4,16 +4,24 @@ import android.content.*
 import android.content.res.Configuration
 import android.opengl.GLES30
 import android.os.*
+import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
-import de.robv.android.xposed.XSharedPreferences
 import io.maga.hyperos.pageblur.MODULE
 import io.maga.hyperos.pageblur.xposed.DesktopRender
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 
 internal class DualWallpaperCoordinator(private val app: Context, private val engines: () -> List<DesktopRender>) {
     @Volatile private var config = DualWallpaperConfig()
     @Volatile private var error: String? = null
     @Volatile private var authoritativeLoaded = false
+    @Volatile private var hasStoredConfig = false
+    private val configIo = Executors.newSingleThreadExecutor { Thread(it, "MAGA-dual-config-io") }
+    private val reloadInFlight = AtomicBoolean(false)
+    private val reloadPendingForce = AtomicBoolean(false)
+    private val broadcastGeneration = AtomicLong(0L)
     private val cache = WallpaperAssetCache(app) {
         if (config.enabled) engines().forEach { it.requestDualFrame() }
     }
@@ -58,38 +66,78 @@ internal class DualWallpaperCoordinator(private val app: Context, private val en
     }.getOrDefault(false)
 
     private fun bootstrap() {
-        if (!reload(force = true)) cache.readDirectBootConfig()?.let { snapshot ->
+        cache.readDirectBootConfig()?.let { snapshot ->
+            hasStoredConfig = true
             update(snapshot, persistConfig = false, allowProviderFetch = false)
         }
+        if (isUserUnlocked()) reload(force = true)
     }
 
     fun reloadIfPending() {
         if (!authoritativeLoaded) reload(force = false)
     }
 
-    fun reload(force: Boolean = false): Boolean {
-        if (!force && authoritativeLoaded) return true
-        return runCatching {
-            val prefs = XSharedPreferences(MODULE, DUAL_WALLPAPER_PREFS)
-            val readable = prefs.file.canRead()
-            prefs.reload()
-            val unlocked = isUserUnlocked()
-            if (readable) {
-                val all = prefs.all
-                if (all.isNotEmpty()) {
-                    if (unlocked) authoritativeLoaded = true
-                    update(DualWallpaperConfig.from(all), persistConfig = true, allowProviderFetch = unlocked)
-                    true
-                } else if (unlocked) {
-                    authoritativeLoaded = true
-                    update(DualWallpaperConfig(), persistConfig = true, allowProviderFetch = true)
-                    true
-                } else false
-            } else {
-                if (unlocked && !prefs.file.exists() && !config.enabled) authoritativeLoaded = true
-                false
+    fun reload(force: Boolean = false) {
+        if (!force && authoritativeLoaded) return
+        if (force) reloadPendingForce.set(true)
+        if (reloadInFlight.compareAndSet(false, true)) scheduleReload()
+    }
+
+    private fun scheduleReload() {
+        configIo.execute {
+            try {
+                do {
+                    val forced = reloadPendingForce.getAndSet(false)
+                    if (forced || !authoritativeLoaded) pullAuthoritativeConfig()
+                } while (reloadPendingForce.get())
+            } finally {
+                reloadInFlight.set(false)
+                if (reloadPendingForce.get() && reloadInFlight.compareAndSet(false, true)) {
+                    scheduleReload()
+                }
             }
-        }.onFailure { error = it.toString() }.getOrDefault(false)
+        }
+    }
+
+    private fun pullAuthoritativeConfig() {
+        val gen = broadcastGeneration.get()
+        val unlocked = isUserUnlocked()
+        val reply = runCatching {
+            app.contentResolver.call(DualWallpaperAssets.configUri, METHOD_GET_DUAL_CONFIG, null, null)
+        }.onFailure { if (unlocked) error = it.toString() }.getOrNull()
+
+        if (reply != null) {
+            error = null
+            if (reply.getBoolean(EXTRA_HAS_CONFIG)) {
+                val bundle = reply.getBundle(EXTRA_CONFIG)
+                if (bundle != null) {
+                    if (broadcastGeneration.get() != gen) return
+                    val next = DualWallpaperConfig.from(bundle)
+                    authoritativeLoaded = true
+                    hasStoredConfig = true
+                    update(next, persistConfig = true, allowProviderFetch = true)
+                    return
+                }
+            } else {
+                if (broadcastGeneration.get() != gen) return
+                if (unlocked) authoritativeLoaded = true
+                if (hasStoredConfig) {
+                    cache.sync(config, preferred = orientation(), allowProviderFetch = unlocked, persistConfig = false)
+                }
+                return
+            }
+        }
+
+        val global = runCatching {
+            Settings.Global.getString(app.contentResolver, GLOBAL_DUAL_WALLPAPER_CONFIG)
+        }.getOrNull()
+        val fromGlobal = DualWallpaperConfig.fromJsonString(global)
+        if (fromGlobal != null) {
+            if (broadcastGeneration.get() != gen) return
+            error = null
+            hasStoredConfig = true
+            update(fromGlobal, persistConfig = true, allowProviderFetch = unlocked)
+        }
     }
 
     fun register() {
@@ -100,7 +148,10 @@ internal class DualWallpaperCoordinator(private val app: Context, private val en
                     when (intent.action) {
                         ACTION_DUAL_WALLPAPER_CHANGED -> {
                             val next = DualWallpaperConfig.from(intent.getBundleExtra("config") ?: return)
+                            broadcastGeneration.incrementAndGet()
                             authoritativeLoaded = true
+                            hasStoredConfig = true
+                            error = null
                             update(next, persistConfig = true, allowProviderFetch = true)
                         }
                         ACTION_DUAL_WALLPAPER_TEST_TRANSITION -> if (config.enabled) engines().forEach { s ->
@@ -118,6 +169,8 @@ internal class DualWallpaperCoordinator(private val app: Context, private val en
                             putBoolean(key+"Cached",cache.cached(o,config.version(o)))
                             putBoolean(key+"Loaded",cache.slot(o)?.version == config.version(o))
                         }
+                        putBoolean("hasConfig",hasStoredConfig)
+                        if (hasStoredConfig) putBundle("config",config.bundle())
                         putBoolean("animating",engines().any { it.dualActive() })
                         putString("lastError",cache.error ?: error)
                     })

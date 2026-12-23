@@ -8,10 +8,9 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
     <application android:allowBackup="false" android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher"
         android:label="@string/app_name" android:theme="@style/Theme.HyperBarOpt" android:supportsRtl="true">
-        <meta-data android:name="xposedsharedprefs" android:value="true" />
         <meta-data android:name="xposedmodule" android:value="true" />
         <meta-data android:name="xposeddescription" android:value="@string/xposed_description" />
-        <meta-data android:name="xposedminversion" android:value="93" />
+        <meta-data android:name="xposedminversion" android:value="82" />
         <meta-data android:name="xposedscope" android:resource="@array/xposed_scope" />
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>

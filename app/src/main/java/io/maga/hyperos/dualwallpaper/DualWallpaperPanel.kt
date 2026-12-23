@@ -18,6 +18,7 @@ internal class DualWallpaperPanel(private val host: Activity, private val ui: Ma
     companion object { private val io = Executors.newSingleThreadExecutor() }
     private val app = host.applicationContext
     private val main = Handler(Looper.getMainLooper())
+    private var hasLocalConfig = DualWallpaperStore.hasLocalConfig(app)
     private var cfg = DualWallpaperStore.read(host)
     private val preview = DualWallpaperPreviewView(host)
     private val pill = ui.pill("检测中",Tone.NEUTRAL)
@@ -26,12 +27,18 @@ internal class DualWallpaperPanel(private val host: Activity, private val ui: Ma
     private val styles = mutableMapOf<TransitionStyle,LinearLayout>()
     private val content = ui.column(16)
     val view = ui.scroll(content)
+    private val enabledSwitch: HyperSwitch
+    private val debugSwitch: HyperSwitch
+    private val bindDuration: (Int) -> Unit
+    private val bindFlow: (Int) -> Unit
+    private val bindBlur: (Int) -> Unit
     private var resumed = false
     private var revision = 0
     private fun toast(text: String) = Toast.makeText(app,text,Toast.LENGTH_SHORT).show()
     private val save = Runnable { DualWallpaperStore.write(app,cfg) }
     private fun change(next: DualWallpaperConfig, sliding: Boolean = false) {
         cfg = next
+        hasLocalConfig = true
         main.removeCallbacks(save)
         if (sliding) main.postDelayed(save,120) else save.run()
     }
@@ -42,17 +49,19 @@ internal class DualWallpaperPanel(private val host: Activity, private val ui: Ma
     private fun LinearLayout.cell(child: View) = addView(child,LinearLayout.LayoutParams(0,-2,1f).apply {
         if (childCount > 0) marginStart = ui.dp(6)
     })
-    private fun toggle(parent: LinearLayout, label: String, initial: Boolean, action: (Boolean)->Unit) {
+    private fun toggle(parent: LinearLayout, label: String, initial: Boolean, action: (Boolean)->Unit): HyperSwitch {
+        val switch = HyperSwitch(ui, initial, label, action)
         row(parent).apply {
             cell(ui.heading(label,16))
-            addView(HyperSwitch(ui,initial,label,action))
+            addView(switch)
         }
+        return switch
     }
     private fun slider(parent: LinearLayout, name: String, start: Int, end: Int, step: Int,
-        value: Int, unit: String, update: (Int)->Unit) {
+        value: Int, unit: String, update: (Int)->Unit): (Int) -> Unit {
         val caption = ui.text("$name   $value$unit",15,bold=true)
         ui.stack(parent,caption,16)
-        ui.stack(parent,SeekBar(host).apply {
+        val bar = SeekBar(host).apply {
             contentDescription = name
             max = (end-start)/step
             progress = (value-start)/step
@@ -66,7 +75,13 @@ internal class DualWallpaperPanel(private val host: Activity, private val ui: Ma
                 override fun onStartTrackingTouch(bar: SeekBar) = Unit
                 override fun onStopTrackingTouch(bar: SeekBar) = Unit
             })
-        })
+        }
+        ui.stack(parent, bar)
+        return { nextValue ->
+            val pos = ((nextValue - start) / step).coerceIn(0, bar.max)
+            bar.progress = pos
+            caption.text = "$name   ${start + step * pos}$unit"
+        }
     }
 
     init {
@@ -75,7 +90,7 @@ internal class DualWallpaperPanel(private val host: Activity, private val ui: Ma
             row(status,0).apply { cell(heading("小米壁纸回执")); addView(this@DualWallpaperPanel.pill) }
             stack(status,summary,8)
             val master = card(content)
-            toggle(master,"启用横竖屏独立壁纸",cfg.enabled) { change(cfg.copy(enabled=it)) }
+            enabledSwitch = toggle(master,"启用横竖屏独立壁纸",cfg.enabled) { change(cfg.copy(enabled=it)) }
             stack(master,note("按屏幕方向独立取景，未选择的方向跟随系统。分页模糊与解锁渐入继续生效。"),8)
             val live = card(content)
             stack(live,heading("过渡预览"))
@@ -121,16 +136,25 @@ internal class DualWallpaperPanel(private val host: Activity, private val ui: Ma
                 option.setOnClickListener { change(cfg.copy(style=style)); highlight() }
             }
             highlight()
-            slider(tune,"动画时长",350,1600,50,cfg.durationMs," ms") { change(cfg.copy(durationMs=it),true) }
-            slider(tune,"像素流动强度",20,160,1,cfg.flowIntensity,"%") { change(cfg.copy(flowIntensity=it),true) }
-            slider(tune,"峰值柔焦",20,150,1,cfg.blurPeak,"%") { change(cfg.copy(blurPeak=it),true) }
-            toggle(tune,"调试日志 · HyperDualWallpaper",cfg.debug) { change(cfg.copy(debug=it)) }
+            bindDuration = slider(tune,"动画时长",350,1600,50,cfg.durationMs," ms") { change(cfg.copy(durationMs=it),true) }
+            bindFlow = slider(tune,"像素流动强度",20,160,1,cfg.flowIntensity,"%") { change(cfg.copy(flowIntensity=it),true) }
+            bindBlur = slider(tune,"峰值柔焦",20,150,1,cfg.blurPeak,"%") { change(cfg.copy(blurPeak=it),true) }
+            debugSwitch = toggle(tune,"调试日志 · HyperDualWallpaper",cfg.debug) { change(cfg.copy(debug=it)) }
             stack(content,note("复用 LSPosed「小米壁纸」作用域，无需新增勾选、无需常驻后台",13),16)
         }
     }
     private fun highlight() = styles.forEach { (style,view) ->
         view.isSelected = style == cfg.style
         view.background = if (view.isSelected) ui.ripple(ui.accentSoft,14,ui.accent) else ui.ripple(ui.inner,14)
+    }
+
+    private fun applyConfigToControls() {
+        enabledSwitch.setChecked(cfg.enabled)
+        highlight()
+        bindDuration(cfg.durationMs)
+        bindFlow(cfg.flowIntensity)
+        bindBlur(cfg.blurPeak)
+        debugSwitch.setChecked(cfg.debug)
     }
 
     fun import(o: WallpaperOrientation, uri: Uri?) {
@@ -142,7 +166,7 @@ internal class DualWallpaperPanel(private val host: Activity, private val ui: Ma
             }
             main.post {
                 result.onSuccess { version ->
-                    val local = if (main.hasCallbacks(save)) cfg else DualWallpaperStore.read(app)
+                    val local = if (main.hasCallbacks(save) || !DualWallpaperStore.hasLocalConfig(app)) cfg else DualWallpaperStore.read(app)
                     change(if (o == PORTRAIT) local.copy(portraitVersion=version) else local.copy(landscapeVersion=version))
                     toast(if (version.isEmpty()) "已恢复跟随系统" else "壁纸已导入")
                     if (!host.isDestroyed) thumbnails()
@@ -181,6 +205,21 @@ internal class DualWallpaperPanel(private val host: Activity, private val ui: Ma
                     ui.setPill(pill,"未连接",Tone.WARN)
                     summary.text = "请检查小米壁纸作用域并重启壁纸进程"
                 } else {
+                    if (!hasLocalConfig && !main.hasCallbacks(save) && b.getBoolean("hasConfig")) {
+                        val adoptedBundle = b.getBundle("config")
+                        if (adoptedBundle != null) {
+                            val raw = DualWallpaperConfig.from(adoptedBundle)
+                            val adopted = raw.copy(
+                                portraitVersion = if (raw.portraitVersion.isNotEmpty() && DualWallpaperAssets.file(app, PORTRAIT).isFile) raw.portraitVersion else "",
+                                landscapeVersion = if (raw.landscapeVersion.isNotEmpty() && DualWallpaperAssets.file(app, LANDSCAPE).isFile) raw.landscapeVersion else "",
+                            )
+                            cfg = adopted
+                            hasLocalConfig = true
+                            DualWallpaperStore.write(app, adopted)
+                            applyConfigToControls()
+                            thumbnails()
+                        }
+                    }
                     ui.setPill(pill,"运行中",Tone.OK)
                     fun ready(o: WallpaperOrientation) = when {
                         b.getBoolean(o.name.lowercase()+"Loaded") -> "就绪"
@@ -197,7 +236,12 @@ internal class DualWallpaperPanel(private val host: Activity, private val ui: Ma
     }
     fun resume() {
         resumed = true
-        cfg = DualWallpaperStore.read(host)
+        hasLocalConfig = DualWallpaperStore.hasLocalConfig(app)
+        val latest = DualWallpaperStore.read(host)
+        if (latest != cfg) {
+            cfg = latest
+            applyConfigToControls()
+        }
         preview.resume()
         thumbnails()
         main.removeCallbacks(poll)

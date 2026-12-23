@@ -6,8 +6,6 @@ import android.app.BroadcastOptions
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import android.content.SharedPreferences
-import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -18,8 +16,6 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
-import io.maga.hyperos.core.ConfigStore
-import io.maga.hyperos.pageblur.GLOBAL_LOCK_PAN
 import io.maga.hyperos.pageblur.ACK
 import io.maga.hyperos.pageblur.ACTION_PING
 import io.maga.hyperos.pageblur.ACTION_SETTINGS_CHANGED
@@ -27,7 +23,7 @@ import io.maga.hyperos.pageblur.Config
 import io.maga.hyperos.pageblur.Curve
 import io.maga.hyperos.pageblur.EFFECT
 import io.maga.hyperos.pageblur.MAX_CONFIGURED_PAGES
-import io.maga.hyperos.pageblur.PREFS
+import io.maga.hyperos.pageblur.PageBlurStore
 import io.maga.hyperos.pageblur.SPAN
 import io.maga.hyperos.pageblur.TAG
 import io.maga.hyperos.pageblur.WALLPAPER
@@ -43,7 +39,6 @@ import kotlin.math.round
 class WallpaperPanel(private val host: Activity) : android.content.ContextWrapper(host) {
     lateinit var view: View
     private val isDestroyed get() = host.isDestroyed
-    private lateinit var prefs: SharedPreferences
     private lateinit var ui: MagaStyle
     private lateinit var root: LinearLayout
     private lateinit var hookBadge: Button
@@ -57,9 +52,20 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
     private lateinit var removePage: Button
     private lateinit var addPage: Button
     private lateinit var syncPages: Button
+    private lateinit var enabledSwitch: HyperSwitch
+    private lateinit var blurBeyondSwitch: HyperSwitch
+    private lateinit var maxRadiusValue: TextView
+    private lateinit var maxRadiusSeekBar: SeekBar
+    private lateinit var curveControl: SegmentedControl
+    private lateinit var lockPanSwitch: HyperSwitch
+    private lateinit var smoothLightSwitch: HyperSwitch
+    private lateinit var darkeningLabel: TextView
+    private lateinit var darkeningSeekBar: SeekBar
+    private lateinit var debugSwitch: HyperSwitch
     private lateinit var keepSpanSwitch: HyperSwitch
     private val pageRows = mutableListOf<LinearLayout>()
     private val pageTiles = mutableListOf<PagePreviewCard>()
+    private var pageColumns = 3
     private var detectedPages = 0
     private var currentPage: Int? = null
     private var awaitingManualPing = false
@@ -77,7 +83,7 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
         if (resumed) send(ACTION_PING)
     }
     private var hasChanges = false
-    private var shared = false
+    private var hasLocalConfig = false
     private val random = SecureRandom()
     private val delivery = Runnable {
         if (hasChanges) { hasChanges = false; send(ACTION_SETTINGS_CHANGED) }
@@ -92,15 +98,12 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
     }
 
     fun build() {
-        @Suppress("DEPRECATION")
-        val exported = runCatching { getSharedPreferences(PREFS, Context.MODE_WORLD_READABLE) }.getOrNull()
-        shared = exported != null
-        prefs = exported ?: getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        cfg = Config.from(prefs)
-        cfg.write(prefs)
-        syncPanLock()
+        hasLocalConfig = PageBlurStore.hasLocalConfig(this)
+        cfg = PageBlurStore.read(this)
+        if (hasLocalConfig) PageBlurStore.syncGlobal(this, cfg)
 
         ui = MagaStyle(this)
+        pageColumns = pagePreviewColumns(resources.configuration.screenWidthDp)
         root = column().apply { setPadding(dp(16), dp(4), dp(16), dp(20)) }
         view = ScrollView(host).apply {
             isFillViewport = true
@@ -132,9 +135,9 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
     }
 
     private fun buildLiveCard() = card {
-        stack(setting("启用分页渐变模糊", "开启后按下方逐页配置实时渲染", cfg.enabled, titleSize = 17) {
+        enabledSwitch = addSetting("启用分页渐变模糊", "开启后按下方逐页配置实时渲染", cfg.enabled, titleSize = 17) {
             change(cfg.copy(enabled = it))
-        })
+        }
         divider(12)
         pageMetric = metric("桌面页码", "—", "page —")
         radiusMetric = metric("模糊半径", "—", "实时值")
@@ -148,8 +151,8 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
         pageCount = ui.pill("", ui.accentSoft, ui.accentText)
         stack(split(sectionTitle("逐页模糊配置"), pageCount))
         stack(note("点按下方页卡切换清晰或模糊"), 5)
-        for (start in 0 until MAX_CONFIGURED_PAGES step 3) {
-            val tiles = (start until start + 3).map { index ->
+        for (start in 0 until MAX_CONFIGURED_PAGES step pageColumns) {
+            val tiles = (start until minOf(start + pageColumns, MAX_CONFIGURED_PAGES)).map { index ->
                 PagePreviewCard(ui, index) { change(cfg.withPageBlurred(index, !cfg.isPageBlurred(index))) }
                     .also(pageTiles::add)
             }
@@ -186,47 +189,60 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
             ui.button("全部清晰") { change(cfg.copy(pageBlurStates = "0".repeat(cfg.configuredPages))) },
         ), 8)
         divider(12)
-        stack(setting("超出页数默认模糊", "实际桌面页数多于上方配置时应用模糊", cfg.blurBeyond) {
+        blurBeyondSwitch = addSetting("超出页数默认模糊", "实际桌面页数多于上方配置时应用模糊", cfg.blurBeyond, gap = 9) {
             change(cfg.copy(blurBeyond = it))
-        }, 9)
+        }
     }
 
     private fun buildVisualCard() = card {
         stack(sectionTitle("视觉与过渡参数"))
-        val value = ui.pill(cfg.maxRadius.toString(), ui.accentSoft, ui.accentText, size = 13)
-        stack(split(ui.text("最大模糊半径", 15, bold = true), value), 15)
-        stack(ui.radiusSeekBar(cfg.maxRadius).apply {
+        maxRadiusValue = ui.pill(cfg.maxRadius.toString(), ui.accentSoft, ui.accentText, size = 13)
+        stack(split(ui.text("最大模糊半径", 15, bold = true), maxRadiusValue), 15)
+        maxRadiusSeekBar = ui.radiusSeekBar(cfg.maxRadius).apply {
             setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                 override fun onStartTrackingTouch(seek: SeekBar) = Unit
                 override fun onStopTrackingTouch(seek: SeekBar) = Unit
                 override fun onProgressChanged(seek: SeekBar, p: Int, fromUser: Boolean) {
-                    value.text = p.toString()
+                    maxRadiusValue.text = p.toString()
                     if (fromUser) change(cfg.copy(maxRadius = p))
                 }
             })
-        }, height = dp(48))
+        }
+        stack(maxRadiusSeekBar, height = dp(48))
         stack(split(note("轻柔 10"), note("浓郁 100")))
         divider(14)
         stack(ui.text("滑动过渡曲线", 15, bold = true), 13)
-        stack(SegmentedControl(ui, Curve.entries.map { it.label }, cfg.curve.ordinal) {
+        curveControl = SegmentedControl(ui, Curve.entries.map { it.label }, cfg.curve.ordinal) {
             change(cfg.copy(curve = Curve.entries[it]))
-        }, 9)
+        }
+        stack(curveControl, 9)
         divider(14)
-        stack(setting("锁定壁纸防横移", "滑屏时锁定壁纸裁切，避免背景左右偏移", cfg.lockPan) {
+        lockPanSwitch = addSetting("锁定壁纸防横移", "滑屏时锁定壁纸裁切，避免背景左右偏移", cfg.lockPan, gap = 9) {
             change(cfg.copy(lockPan = it))
-        }, 9)
+        }
         divider(9)
-        stack(setting("模糊时柔和压暗", "随模糊强度平滑微暗壁纸，提升桌面图标可读性", cfg.smoothLight) {
+        smoothLightSwitch = addSetting("模糊时柔和压暗", "随模糊强度平滑微暗壁纸，提升桌面图标可读性", cfg.smoothLight, gap = 9) {
             change(cfg.copy(smoothLight = it))
-        }, 9)
+        }
         divider(9)
-        val dim = note("压暗强度 ${cfg.darkening}%")
-        stack(dim); stack(SeekBar(host).apply { max=100;progress=cfg.darkening;setOnSeekBarChangeListener(object:SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar:SeekBar,p:Int,user:Boolean){if(user){dim.text="压暗强度 $p%";change(cfg.copy(darkening=p))}}
-            override fun onStartTrackingTouch(bar:SeekBar){};override fun onStopTrackingTouch(bar:SeekBar){}
-        }) });stack(setting("输出调试日志", "在 logcat 中记录 $TAG 运行日志", cfg.debug) {
+        darkeningLabel = note("压暗强度 ${cfg.darkening}%")
+        stack(darkeningLabel)
+        darkeningSeekBar = SeekBar(host).apply {
+            max = 100
+            progress = cfg.darkening
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar, p: Int, user: Boolean) {
+                    darkeningLabel.text = "压暗强度 $p%"
+                    if (user) change(cfg.copy(darkening = p))
+                }
+                override fun onStartTrackingTouch(bar: SeekBar) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar) = Unit
+            })
+        }
+        stack(darkeningSeekBar)
+        debugSwitch = addSetting("输出调试日志", "在 logcat 中记录 $TAG 运行日志", cfg.debug, gap = 9) {
             change(cfg.copy(debug = it))
-        }, 9)
+        }
     }
 
     private fun buildMaintenanceCard() = card {
@@ -279,23 +295,44 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
     }
 
     fun onResume() {
-        
         resumed = true
         syncedThisResume = false
+        if (!hasChanges) {
+            hasLocalConfig = PageBlurStore.hasLocalConfig(this)
+            val latest = PageBlurStore.read(this)
+            if (latest != cfg) {
+                cfg = latest
+                applyConfigToControls()
+            }
+        }
         main.post(poll)
     }
     fun onPause() { resumed = false; main.removeCallbacks(poll) }
     fun onDestroy() { main.removeCallbacksAndMessages(null) }
 
+    private fun applyConfigToControls() {
+        enabledSwitch.setChecked(cfg.enabled)
+        blurBeyondSwitch.setChecked(cfg.blurBeyond)
+        maxRadiusValue.text = cfg.maxRadius.toString()
+        maxRadiusSeekBar.progress = cfg.maxRadius
+        curveControl.setSelectedIndex(cfg.curve.ordinal)
+        lockPanSwitch.setChecked(cfg.lockPan)
+        smoothLightSwitch.setChecked(cfg.smoothLight)
+        darkeningLabel.text = "压暗强度 ${cfg.darkening}%"
+        darkeningSeekBar.progress = cfg.darkening
+        debugSwitch.setChecked(cfg.debug)
+        keepSpanSwitch.setChecked(cfg.keepSpan)
+        renderPageSettings()
+    }
+
     private fun change(next: Config, immediately: Boolean = false) {
-        if (next != cfg) {
+        if (next != cfg || !hasLocalConfig) {
             val pagesChanged = cfg.pageBlurStates != next.pageBlurStates
-            val panChanged = cfg.enabled != next.enabled || cfg.lockPan != next.lockPan
             cfg = next
-            if (panChanged) syncPanLock()
+            hasLocalConfig = true
             keepSpanSwitch.setChecked(cfg.keepSpan)
             if (pagesChanged) renderPageSettings()
-            next.write(prefs)
+            PageBlurStore.write(this, next)
         } else if (!immediately) return
         if (immediately) {
             main.removeCallbacks(delivery)
@@ -307,20 +344,8 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
         }
     }
 
-    private fun syncPanLock() {
-        val value = if (cfg.enabled && cfg.lockPan) "1" else "0"
-        val context = applicationContext
-        ConfigStore.APP_WRITER.execute {
-            runCatching {
-                if (ConfigStore.hasWritePermission(context)) {
-                    Settings.Global.putString(context.contentResolver, GLOBAL_LOCK_PAN, value)
-                }
-            }
-        }
-    }
-
     private fun send(action: String, manual: Boolean = false, quietFailure: Boolean = false) {
-        if (action == ACTION_SETTINGS_CHANGED) syncPanLock()
+        if (action == ACTION_SETTINGS_CHANGED) PageBlurStore.syncGlobal(this, cfg)
         val seq = ++runId
         val nonce = random.nextLong()
         if (manual) {
@@ -346,6 +371,17 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
                 refreshSystemStatus(data.getInt("systemEffect", -1).takeIf { it >= 0 },
                     data.getBoolean("span").takeIf { data.containsKey("span") })
                 awaitingManualPing = false
+                if (action == ACTION_PING && !hasLocalConfig && !hasChanges && data.getBoolean("configLoaded")) {
+                    val adoptedBundle = data.getBundle("config")
+                    if (adoptedBundle != null) {
+                        val adopted = Config.from(adoptedBundle)
+                        cfg = adopted
+                        hasLocalConfig = true
+                        PageBlurStore.write(this@WallpaperPanel, adopted)
+                        applyConfigToControls()
+                        syncedThisResume = true
+                    }
+                }
                 val engine = data.getString("engine", "未知引擎").substringAfter("DesktopEngine / ")
                 val shaderId = data.getInt("shaderId", -1)
                 val mode = when {
@@ -368,6 +404,10 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
                 val configMissing = data.containsKey("configLoaded") && !data.getBoolean("configLoaded")
                 if (action == ACTION_PING && resumed && (!syncedThisResume || configMissing)) {
                     syncedThisResume = true
+                    if (!hasLocalConfig) {
+                        hasLocalConfig = true
+                        PageBlurStore.write(this@WallpaperPanel, cfg)
+                    }
                     send(ACTION_SETTINGS_CHANGED)
                 }
             }
@@ -400,8 +440,7 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
             hookBadge.setPadding(dp(10), dp(8), dp(10), dp(8))
             hookBadge.contentDescription = "Hook $label，点按重新检测"
         }
-        val details = if (shared) message else "$message\n无法共享偏好；壁纸冷启动可能先使用默认值。"
-        if (engineStatus.text.toString() != details) engineStatus.text = details
+        if (engineStatus.text.toString() != message) engineStatus.text = message
     }
 
     private data class Badge(val label: String, val dot: Int, val fill: Int, val ink: Int)
@@ -435,7 +474,7 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
         syncPages.isEnabled = canSync
         syncPages.visibility = if (canSync) View.VISIBLE else View.GONE
         if (canSync) syncPages.text = "同步为 $detectedPages 页"
-        pageRows.forEachIndexed { row, view -> view.visibility = if (row * 3 < count) View.VISIBLE else View.GONE }
+        pageRows.forEachIndexed { row, view -> view.visibility = if (row * pageColumns < count) View.VISIBLE else View.GONE }
         pageTiles.forEachIndexed { index, tile ->
             tile.visibility = if (index < count) View.VISIBLE else View.INVISIBLE
             if (index < count) tile.bind(cfg.isPageBlurred(index), index == currentPage)
@@ -502,8 +541,13 @@ class WallpaperPanel(private val host: Activity) : android.content.ContextWrappe
         return Metric(tile, value, sub, ui.primary)
     }
 
-    private fun setting(title: String, summary: String, initial: Boolean, titleSize: Int = 15, change: (Boolean) -> Unit): View =
-        settingRow(title, summary, titleSize, HyperSwitch(ui, initial, "$title，$summary", change))
+    private fun LinearLayout.addSetting(
+        title: String, summary: String, initial: Boolean, gap: Int = 0, titleSize: Int = 15, change: (Boolean) -> Unit,
+    ): HyperSwitch {
+        val switch = HyperSwitch(ui, initial, "$title，$summary", change)
+        stack(settingRow(title, summary, titleSize, switch), gap)
+        return switch
+    }
 
     private fun settingRow(title: String, summary: String, titleSize: Int, switch: HyperSwitch): View {
         val labels = column().apply {

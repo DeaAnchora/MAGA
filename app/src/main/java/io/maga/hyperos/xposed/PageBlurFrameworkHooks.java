@@ -6,15 +6,19 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.database.ContentObserver;
 import android.graphics.Rect;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.UserManager;
 import android.provider.Settings;
 import android.view.WindowManager;
 import java.lang.ref.WeakReference;
 import de.robv.android.xposed.XC_MethodHook;
-import de.robv.android.xposed.XSharedPreferences;
 import de.robv.android.xposed.XposedBridge;
+import io.maga.hyperos.dualwallpaper.DualWallpaperAssets;
+import io.maga.hyperos.pageblur.Config;
+import static io.maga.hyperos.dualwallpaper.DualWallpaperConfigKt.*;
 import static io.maga.hyperos.pageblur.ConfigKt.*;
 import static io.maga.hyperos.pageblur.WallpaperPanPolicy.*;
 import static io.maga.hyperos.xposed.Reflect.*;
@@ -25,7 +29,7 @@ final class PageBlurFrameworkHooks {
     private volatile Context context;
 
     PageBlurFrameworkHooks(ClassLoader loader) throws ReflectiveOperationException {
-        panLockActive = readLock(null);
+        panLockActive = readLock(null, null);
         Class<?> window = Class.forName("com.android.server.wm.WindowState", false, loader);
         XposedBridge.hookMethod(method(window, "setWallpaperOffset", int.class, int.class, float.class),
                 new XC_MethodHook() {
@@ -47,15 +51,37 @@ final class PageBlurFrameworkHooks {
                 });
     }
 
-    private static boolean readLock(String global) {
-        if ("1".equals(global) || "0".equals(global)) return shouldLockWallpaperPan(global, false, false, false);
-        try {
-            XSharedPreferences prefs = new XSharedPreferences(MODULE, PREFS);
-            return shouldLockWallpaperPan(global, prefs.getFile().canRead(),
-                    prefs.getBoolean("enabled", true), prefs.getBoolean("lockPan", true));
-        } catch (Throwable ignored) {
-            return shouldLockWallpaperPan(global, false, false, false);
+    private static boolean readLock(Context ctx, String globalLockPan) {
+        if ("1".equals(globalLockPan) || "0".equals(globalLockPan)) {
+            return shouldLockWallpaperPan(globalLockPan, false, false, false);
         }
+        if (ctx != null) {
+            try {
+                String raw = Settings.Global.getString(ctx.getContentResolver(), GLOBAL_PAGE_BLUR_CONFIG);
+                Config cfg = Config.fromJsonString(raw);
+                if (cfg != null) {
+                    return shouldLockWallpaperPan(null, true, cfg.getEnabled(), cfg.getLockPan());
+                }
+            } catch (Throwable ignored) {
+            }
+            try {
+                UserManager um = ctx.getSystemService(UserManager.class);
+                if (um != null && um.isUserUnlocked()) {
+                    Bundle reply = ctx.getContentResolver().call(
+                            DualWallpaperAssets.INSTANCE.getConfigUri(),
+                            METHOD_GET_PAGE_BLUR_CONFIG, null, null);
+                    if (reply != null && reply.getBoolean(EXTRA_HAS_CONFIG, false)) {
+                        Bundle cfgBundle = reply.getBundle(EXTRA_CONFIG);
+                        if (cfgBundle != null) {
+                            Config cfg = Config.from(cfgBundle);
+                            return shouldLockWallpaperPan(null, true, cfg.getEnabled(), cfg.getLockPan());
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {
+            }
+        }
+        return shouldLockWallpaperPan(null, false, false, false);
     }
 
     private synchronized void remember(Object wm) {
@@ -66,10 +92,13 @@ final class PageBlurFrameworkHooks {
         context = ctx;
         io.post(() -> {
             try {
+                ContentObserver observer = new ContentObserver(io) {
+                    @Override public void onChange(boolean selfChange) { reload(wm); }
+                };
                 ctx.getContentResolver().registerContentObserver(Settings.Global.getUriFor(GLOBAL_LOCK_PAN),
-                        false, new ContentObserver(io) {
-                            @Override public void onChange(boolean selfChange) { reload(wm); }
-                        });
+                        false, observer);
+                ctx.getContentResolver().registerContentObserver(Settings.Global.getUriFor(GLOBAL_PAGE_BLUR_CONFIG),
+                        false, observer);
             } catch (Throwable e) { log("pageblur settings observer", e); }
             try {
                 IntentFilter filter = new IntentFilter(Intent.ACTION_USER_UNLOCKED);
@@ -83,10 +112,11 @@ final class PageBlurFrameworkHooks {
     }
 
     private void reload(Object wm) {
+        Context ctx = context;
         String global = null;
-        try { global = Settings.Global.getString(context.getContentResolver(), GLOBAL_LOCK_PAN); }
+        try { global = Settings.Global.getString(ctx.getContentResolver(), GLOBAL_LOCK_PAN); }
         catch (Throwable e) { log("pageblur settings read", e); }
-        boolean active = readLock(global);
+        boolean active = readLock(ctx, global);
         if (active == panLockActive) return;
         panLockActive = active;
         Handler handler = field(wm, "mH") instanceof Handler h ? h : new Handler(Looper.getMainLooper());

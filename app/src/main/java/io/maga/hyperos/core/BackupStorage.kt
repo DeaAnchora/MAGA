@@ -12,9 +12,8 @@ import io.maga.hyperos.notif.*
 import io.maga.hyperos.notif.NotifPriorityStore.*
 
 internal object BackupStorage {
-    private fun prefs(c:Context)=c.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private fun notifications(c:Context)=MagaConfigBackup.Notifications(SecurePrefs.on(c,PIN),SecurePrefs.on(c,IMPORTANCE),SecurePrefs.pins(c))
-    @JvmStatic fun export(c:Context,bar:ConfigModel,version:String,time:Long)=MagaConfigBackup.encode(bar,Config.from(prefs(c)),notifications(c),version,time,ToolboxThemeStore.read(c),StatusBarClusterStore.read(c),DualWallpaperStore.read(c),LockscreenClockStore.read(c))
+    @JvmStatic fun export(c:Context,bar:ConfigModel,version:String,time:Long)=MagaConfigBackup.encode(bar,PageBlurStore.read(c),notifications(c),version,time,ToolboxThemeStore.read(c),StatusBarClusterStore.read(c),DualWallpaperStore.read(c),LockscreenClockStore.read(c))
     private fun write(c:Context,n:MagaConfigBackup.Notifications):Boolean = SecurePrefs.put(c,LIST,encode(n.pins)) &&
         SecurePrefs.put(c,PIN,if(n.pinEnabled)"1" else "0") && SecurePrefs.put(c,IMPORTANCE,if(n.importanceEnabled)"1" else "0")
     @JvmStatic fun apply(c:Context,backup:MagaConfigBackup.Snapshot,mode:ConfigBackup.ImportMode):Boolean {
@@ -45,7 +44,7 @@ internal object BackupStorage {
         if (replace && backup.dualWallpaper != null) {
             backup.dualToApply(mode,DualWallpaperStore.read(c))?.let { DualWallpaperStore.write(c,it) }
         }
-        if(replace){val page=backup.page!!;page.write(prefs(c)); val intent=Intent(ACTION_SETTINGS_CHANGED).setPackage(WALLPAPER).putExtra("config",page.bundle())
+        if(replace){val page=backup.page!!;PageBlurStore.write(c,page); val intent=Intent(ACTION_SETTINGS_CHANGED).setPackage(WALLPAPER).putExtra("config",page.bundle())
             .putExtra("nonce",java.security.SecureRandom().nextLong());c.sendOrderedBroadcast(intent,null,BroadcastOptions.makeBasic().setShareIdentityEnabled(true).toBundle(),null,null,0,null,null)}
         return true
     }
