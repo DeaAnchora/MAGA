@@ -250,18 +250,24 @@ internal class HyperSwitch(
         }
     }
 
-    fun setChecked(value: Boolean) {
-        if (checked == value) return
+    fun setChecked(value: Boolean, animate: Boolean = true) {
+        if (checked == value && animation == null) return
         checked = value
         animation?.cancel()
-        animation = ValueAnimator.ofFloat(fraction, if (checked) 1f else 0f).apply {
-            duration = 180L
-            interpolator = AccelerateDecelerateInterpolator()
-            addUpdateListener {
-                fraction = it.animatedValue as Float
-                invalidate()
+        animation = null
+        if (!animate) {
+            fraction = if (checked) 1f else 0f
+            invalidate()
+        } else {
+            animation = ValueAnimator.ofFloat(fraction, if (checked) 1f else 0f).apply {
+                duration = 180L
+                interpolator = AccelerateDecelerateInterpolator()
+                addUpdateListener {
+                    fraction = it.animatedValue as Float
+                    invalidate()
+                }
+                start()
             }
-            start()
         }
         sendAccessibilityEvent(android.view.accessibility.AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
     }

@@ -8,7 +8,7 @@ class FeatureRegistryTest {
     private val defaults = FeatureRegistry.features
 
     @Test fun registersOnlyRealModulesWithIconsAndScopes() {
-        assertEquals(listOf("wallpaper_blur", "dual_wallpaper", "lockscreen_clock", "tablet_home", "toolbox_theme", "hyper_bar", "assistant_shortcut", "notif_priority", "statusbar_cluster"), defaults.map { it.id })
+        assertEquals(listOf("wallpaper_blur", "dual_wallpaper", "lockscreen_clock", "tablet_home", "toolbox_theme", "hyper_bar", "assistant_shortcut", "notif_priority", "statusbar_cluster", "a11y_hide"), defaults.map { it.id })
         assertTrue(defaults.all { it.iconRes != 0 && it.scopes.isNotEmpty() })
     }
 
@@ -71,6 +71,14 @@ class FeatureRegistryTest {
             val entry = matches(query).single()
             assertEquals(FeatureRegistry.ASSISTANT_SHORTCUT, entry.id)
             assertEquals(FeatureCategory.NAVIGATION_GESTURE, entry.category)
+            assertEquals(listOf("android"), entry.scopes)
+        }
+    }
+    @Test fun a11yHideSearchAndScope() {
+        for (query in listOf("无障碍", "隐匿", "银行", "a11y", "accessibility", "UiAutomation", "GKD", "防检测", "系统与隐私")) {
+            val entry = matches(query).single()
+            assertEquals(FeatureRegistry.A11Y_HIDE, entry.id)
+            assertEquals(FeatureCategory.SYSTEM_PRIVACY, entry.category)
             assertEquals(listOf("android"), entry.scopes)
         }
     }

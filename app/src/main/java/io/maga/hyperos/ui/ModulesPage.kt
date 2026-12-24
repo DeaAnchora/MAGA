@@ -191,12 +191,21 @@ internal class ModulesPage(
             },
             FeatureRegistry.ASSISTANT_SHORTCUT to runCatching {
                 val assist = io.maga.hyperos.assistant.AssistantShortcutStore.read(context)
-                Live(if (assist.anyEnabled()) Status.ON else Status.OFF, assist.summaryText())
+                Live(if (assist.anyFeatureEnabled()) Status.ON else Status.OFF, assist.summaryText())
             }.getOrNull(),
             FeatureRegistry.NOTIF_PRIORITY to priority,
             FeatureRegistry.STATUSBAR_CLUSTER to runCatching {
                 val cluster = io.maga.hyperos.statusbar.StatusBarClusterStore.read(context)
                 Live(if (cluster.enabled) Status.ON else Status.OFF, "${cluster.style.label} · ${cluster.scalePercent}%")
+            }.getOrNull(),
+            FeatureRegistry.A11Y_HIDE to runCatching {
+                val hide = io.maga.hyperos.a11yhide.AccessibilityHideStore.read(context)
+                val status = when {
+                    hide.isActive() -> Status.ON
+                    hide.enabled -> Status.PARTIAL
+                    else -> Status.OFF
+                }
+                Live(status, hide.summaryText())
             }.getOrNull(),
         ))
     }

@@ -357,9 +357,13 @@ class AssistantShortcutHooks(private val loader: ClassLoader) {
 
     private fun ensureVoiceInteractionAligned(context: Context): Boolean {
         val cfg = config
-        if (!cfg.anyEnabled()) return false
+        if (!cfg.anyEnabled() && !cfg.restrictXiaoAiBackground) return false
         val token = Binder.clearCallingIdentity()
         return try {
+            if (cfg.restrictXiaoAiBackground) {
+                ensureVoiceTriggerSuppressed(context)
+            }
+            if (!cfg.anyEnabled()) return false
             runCatching {
                 val cr = context.contentResolver
                 val assistant = Settings.Secure.getString(cr, KEY_ASSISTANT)
@@ -404,6 +408,25 @@ class AssistantShortcutHooks(private val loader: ClassLoader) {
         } finally {
             Binder.restoreCallingIdentity(token)
         }
+    }
+
+    private fun ensureVoiceTriggerSuppressed(context: Context) {
+        runCatching {
+            val cr = context.contentResolver
+            var changed = false
+            if (Settings.Global.getString(cr, KEY_VOICE_TRIGGER_ENABLED) != "0") {
+                if (Settings.Global.putString(cr, KEY_VOICE_TRIGGER_ENABLED, "0")) changed = true
+            }
+            if (Settings.Secure.getString(cr, KEY_GLOBAL_VOICE_TRIGGER_ENABLED) != "0") {
+                if (Settings.Secure.putString(cr, KEY_GLOBAL_VOICE_TRIGGER_ENABLED, "0")) changed = true
+            }
+            if (Settings.Secure.getString(cr, KEY_DISABLE_VOICETRIGGER) != "1") {
+                if (Settings.Secure.putString(cr, KEY_DISABLE_VOICETRIGGER, "1")) changed = true
+            }
+            if (changed && config.debug) {
+                Log.d(ASSISTANT_SHORTCUT_TAG, "Aligned XiaoAi voice trigger settings to restricted state")
+            }
+        }.onFailure { warnOnce("xiaoai-voice-trigger-align", it) }
     }
 
     private fun isValidVoiceInteractionService(context: Context, candidate: String): Boolean {

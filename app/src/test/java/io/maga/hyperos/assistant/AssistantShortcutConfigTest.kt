@@ -19,10 +19,13 @@ class AssistantShortcutConfigTest {
                 gesturePillDoubleTap = false,
                 pillDoubleTapAction = ScreenTriggerAction.GEMINI_OVERLAY,
                 debug = false,
+                restrictXiaoAiBackground = false,
             ),
             defaults,
         )
+        assertFalse(defaults.restrictXiaoAiBackground)
         assertFalse(defaults.anyEnabled())
+        assertFalse(defaults.anyFeatureEnabled())
         assertEquals(0, defaults.enabledCount())
         assertEquals("已关闭", defaults.summaryText())
         assertFalse(needsOmniSettings(defaults))
@@ -36,12 +39,26 @@ class AssistantShortcutConfigTest {
             gesturePillDoubleTap = true,
             pillDoubleTapAction = ScreenTriggerAction.CIRCLE_TO_SEARCH,
             debug = true,
+            restrictXiaoAiBackground = true,
         )
         val raw = cfg.toJson().toString()
         assertEquals(cfg, AssistantShortcutConfig.decode(raw))
         assertEquals(cfg, AssistantShortcutConfig.fromJsonStrict(JSONObject(raw)))
         assertTrue(cfg.anyEnabled())
+        assertTrue(cfg.anyFeatureEnabled())
         assertEquals(3, cfg.enabledCount())
+
+        // Enabling restrictXiaoAiBackground alone keeps gesture anyEnabled() false while anyFeatureEnabled() is true.
+        val restrictOnly = defaults.copy(restrictXiaoAiBackground = true)
+        assertFalse(restrictOnly.anyEnabled())
+        assertTrue(restrictOnly.anyFeatureEnabled())
+        assertEquals(0, restrictOnly.enabledCount())
+        assertEquals("精简小爱后台", restrictOnly.summaryText())
+
+        // Legacy JSON without restrictXiaoAiBackground defaults cleanly to false.
+        val legacyJson = cfg.toJson().apply { remove("restrictXiaoAiBackground") }
+        assertEquals(cfg.copy(restrictXiaoAiBackground = false), AssistantShortcutConfig.fromJsonStrict(legacyJson))
+        assertEquals(cfg.copy(restrictXiaoAiBackground = false), AssistantShortcutConfig.decode(legacyJson.toString()))
     }
 
     @Test fun lenientDecodeFallsBackToDefaultOnInvalidInput() {
@@ -62,6 +79,9 @@ class AssistantShortcutConfigTest {
             "gesturePillLongPress" to "false",
             "gesturePillDoubleTap" to 0,
             "debug" to "false",
+            "restrictXiaoAiBackground" to "true",
+            "restrictXiaoAiBackground" to 1,
+            "restrictXiaoAiBackground" to JSONObject.NULL,
             "pillLongPressAction" to "INVALID",
             "pillLongPressAction" to 123,
             "pillLongPressAction" to JSONObject.NULL,
@@ -106,6 +126,10 @@ class AssistantShortcutConfigTest {
             pillDoubleTapAction = ScreenTriggerAction.GEMINI_OVERLAY,
         )
         assertEquals("电源键长按 · 小白条长按(画圈搜索) · 小白条双击(Gemini 浮层)", allOn.summaryText())
+        assertEquals(
+            "电源键长按 · 小白条长按(画圈搜索) · 小白条双击(Gemini 浮层) · 精简小爱后台",
+            allOn.copy(restrictXiaoAiBackground = true).summaryText(),
+        )
     }
 
     @Test fun needsOmniSettingsFollowsActiveCircleToSearchEntries() {

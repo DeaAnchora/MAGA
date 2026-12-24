@@ -147,21 +147,72 @@ class MagaConfigBackupTest {
             gesturePillDoubleTap = true,
             pillDoubleTapAction = io.maga.hyperos.assistant.ScreenTriggerAction.GEMINI_OVERLAY,
             debug = true,
+            restrictXiaoAiBackground = true,
         )
         val parsed = MagaConfigBackup.parse(MagaConfigBackup.encode(bar, page, n, "1", 10L, assistantShortcut = config))
         assertEquals(config, parsed.assistantShortcut)
         assertEquals(config, parsed.assistantShortcutToApply(ConfigBackup.ImportMode.REPLACE))
         assertTrue(parsed.description().contains(config.summaryText()))
+        assertTrue(parsed.description().contains("精简小爱后台"))
         assertNull(parsed.assistantShortcutToApply(ConfigBackup.ImportMode.MERGE_KEEP_LOCAL))
         assertNull(MagaConfigBackup.parse(file()).assistantShortcutToApply(ConfigBackup.ImportMode.REPLACE))
         assertNull(MagaConfigBackup.parse(bar.toJson()).assistantShortcut)
+
+        // Legacy backup without restrictXiaoAiBackground defaults to false.
+        val legacyObj = JSONObject(MagaConfigBackup.encode(bar, page, n, "1", 10L, assistantShortcut = config))
+        legacyObj.getJSONObject("assistantShortcut").remove("restrictXiaoAiBackground")
+        val legacyParsed = MagaConfigBackup.parse(legacyObj.toString())
+        assertEquals(config.copy(restrictXiaoAiBackground = false), legacyParsed.assistantShortcut)
     }
     @Test fun rejectsInvalidAssistantShortcutSection() {
         val config = io.maga.hyperos.assistant.AssistantShortcutConfig.DEFAULT
         reject { it.put("assistantShortcut", JSONObject.NULL) }
         reject { it.put("assistantShortcut", config.toJson().put("powerLongPress", "true")) }
+        reject { it.put("assistantShortcut", config.toJson().put("restrictXiaoAiBackground", "true")) }
         reject { it.put("assistantShortcut", config.toJson().put("pillLongPressAction", "BAD")) }
         reject { it.put("assistantShortcut", config.toJson().apply { remove("debug") }) }
+    }
+    @Test fun accessibilityHideRoundTripMergeAndLegacy() {
+        val incoming = io.maga.hyperos.a11yhide.AccessibilityHideConfig(
+            enabled = true,
+            packages = setOf("com.emiratesnbd.android", "com.bank.b"),
+            hideInstalledThirdParty = false,
+            debug = true,
+        )
+        val local = io.maga.hyperos.a11yhide.AccessibilityHideConfig(
+            enabled = false,
+            packages = setOf("com.bank.a", "com.emiratesnbd.android"),
+            hideInstalledThirdParty = true,
+            debug = false,
+        )
+        val parsed = MagaConfigBackup.parse(MagaConfigBackup.encode(bar, page, n, "1", 10L, accessibilityHide = incoming))
+        assertEquals(incoming.normalized(), parsed.accessibilityHide)
+        assertTrue(parsed.description().contains(incoming.summaryText()))
+        assertEquals(
+            incoming.normalized(),
+            parsed.accessibilityHideToApply(ConfigBackup.ImportMode.REPLACE, local),
+        )
+        // MERGE_KEEP_LOCAL preserves local scalar switches and unions packages.
+        assertEquals(
+            local.copy(packages = setOf("com.bank.a", "com.bank.b", "com.emiratesnbd.android")).normalized(),
+            parsed.accessibilityHideToApply(ConfigBackup.ImportMode.MERGE_KEEP_LOCAL, local),
+        )
+        // Legacy backups without accessibilityHide keep local config unchanged.
+        assertNull(MagaConfigBackup.parse(file()).accessibilityHide)
+        assertNull(MagaConfigBackup.parse(file()).accessibilityHideToApply(ConfigBackup.ImportMode.REPLACE, local))
+        assertNull(MagaConfigBackup.parse(bar.toJson()).accessibilityHide)
+    }
+    @Test fun rejectsInvalidAccessibilityHideSection() {
+        val config = io.maga.hyperos.a11yhide.AccessibilityHideConfig.DEFAULT
+        reject { it.put("accessibilityHide", JSONObject.NULL) }
+        reject { it.put("accessibilityHide", config.toJson().put("enabled", "true")) }
+        reject { it.put("accessibilityHide", config.toJson().put("hideInstalledThirdParty", 1)) }
+        reject { it.put("accessibilityHide", config.toJson().put("debug", "false")) }
+        reject { it.put("accessibilityHide", config.toJson().put("packages", "com.emiratesnbd.android")) }
+        reject { it.put("accessibilityHide", config.toJson().put("packages", org.json.JSONArray().put("io.maga.hyperos"))) }
+        reject { it.put("accessibilityHide", config.toJson().put("packages", org.json.JSONArray().put("android"))) }
+        reject { it.put("accessibilityHide", config.toJson().put("packages", org.json.JSONArray().put("bad pkg"))) }
+        reject { it.put("accessibilityHide", config.toJson().apply { remove("debug") }) }
     }
     private fun file()=MagaConfigBackup.encode(bar,page,n,"1.0.0",123L)
     private fun reject(change:(JSONObject)->Unit){val obj=JSONObject(file());change(obj);assertThrows(IllegalArgumentException::class.java){MagaConfigBackup.parse(obj.toString())}}

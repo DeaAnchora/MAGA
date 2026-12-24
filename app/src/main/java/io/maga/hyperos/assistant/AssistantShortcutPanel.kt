@@ -21,15 +21,19 @@ import java.util.concurrent.Executors
 internal class AssistantShortcutPanel(private val host: Activity, private val ui: MagaStyle) {
     companion object {
         private val io = Executors.newSingleThreadExecutor()
+        private val xiaoAiIo = Executors.newSingleThreadExecutor()
     }
 
     private val app = host.applicationContext
     private val main = Handler(Looper.getMainLooper())
     private var cfg = AssistantShortcutStore.read(app)
     private var systemStatus = AssistantShortcutStore.readSystemStatus(app)
+    private var xiaoAiStatus: XiaoAiBackgroundStatus? = null
     private var resumed = false
     private var revision = 0
     private var syncing = false
+    private var xiaoAiBusy = false
+    private var xiaoAiPendingTarget: Boolean? = null
 
     private val content = ui.column(16)
     val view = ui.scroll(content)
@@ -39,6 +43,9 @@ internal class AssistantShortcutPanel(private val host: Activity, private val ui
     private val assistantPill = ui.pill("检测中", Tone.NEUTRAL)
     private val entriesNote = ui.note("")
     private val syncButton: Button
+    private val xiaoAiStatusPill = ui.pill("检测中", Tone.NEUTRAL)
+    private val xiaoAiSummaryNote = ui.note("正在检测超级小爱后台状态与默认助理护航...")
+    private val recalibrateButton: Button
 
     private val powerToggle = toggle("长按电源键 0.5 秒唤起默认助理", cfg.powerLongPress) {
         change(cfg.copy(powerLongPress = it))
@@ -48,6 +55,9 @@ internal class AssistantShortcutPanel(private val host: Activity, private val ui
     }
     private val pillDoubleTapToggle = toggle("双击小白条唤起默认助理", cfg.gesturePillDoubleTap) {
         change(cfg.copy(gesturePillDoubleTap = it))
+    }
+    private val restrictXiaoAiToggle = toggle("一键精简超级小爱后台", cfg.restrictXiaoAiBackground) {
+        onRestrictXiaoAiChanged(it)
     }
     private val debugToggle = toggle("调试日志 · MAGA/AssistShortcut", cfg.debug) {
         change(cfg.copy(debug = it))
@@ -138,7 +148,25 @@ internal class AssistantShortcutPanel(private val host: Activity, private val ui
                 doubleTapRow.cell(btn)
             }
 
-            // Card 3: Live test & debugging
+            // Card 3: XiaoAi background restriction & default assistant protection
+            val backgroundCard = card(content)
+            row(backgroundCard, 0).apply {
+                cell(heading("后台省电与助理护航"))
+                addView(xiaoAiStatusPill)
+            }
+            stack(backgroundCard, restrictXiaoAiToggle, 12)
+            stack(backgroundCard, xiaoAiSummaryNote, 8)
+            stack(
+                backgroundCard,
+                note("不卸载也不冻结小爱包，完整保留电源键与小白条触发；关闭开关将按开启前快照原样还原。"),
+                6,
+            )
+            recalibrateButton = button("立即重新校准", accentSoft, accentText) {
+                recalibrateXiaoAiBackground()
+            }
+            stack(backgroundCard, recalibrateButton, 10)
+
+            // Card 4: Live test & debugging
             val testCard = card(content)
             stack(testCard, heading("实机测试与调试"))
             row(testCard, 10).apply {
@@ -160,6 +188,10 @@ internal class AssistantShortcutPanel(private val host: Activity, private val ui
         (powerToggle.getChildAt(1) as HyperSwitch).setChecked(cfg.powerLongPress)
         (pillLongPressToggle.getChildAt(1) as HyperSwitch).setChecked(cfg.gesturePillLongPress)
         (pillDoubleTapToggle.getChildAt(1) as HyperSwitch).setChecked(cfg.gesturePillDoubleTap)
+        (restrictXiaoAiToggle.getChildAt(1) as HyperSwitch).apply {
+            setChecked(xiaoAiPendingTarget ?: cfg.restrictXiaoAiBackground)
+            isEnabled = !xiaoAiBusy
+        }
         (debugToggle.getChildAt(1) as HyperSwitch).setChecked(cfg.debug)
 
         fun highlight(button: Button, active: Boolean) {
@@ -197,6 +229,141 @@ internal class AssistantShortcutPanel(private val host: Activity, private val ui
         entriesNote.text = lines.joinToString("\n")
         syncButton.visibility = if (AssistantShortcutStore.hasSyncableGaps(st, cfg)) View.VISIBLE else View.GONE
         syncButton.isEnabled = !syncing
+        renderXiaoAiBackground()
+    }
+
+    private fun renderXiaoAiBackground() {
+        val st = xiaoAiStatus
+        when {
+            xiaoAiBusy -> ui.setPill(xiaoAiStatusPill, "执行中", Tone.ACCENT)
+            st == null -> ui.setPill(xiaoAiStatusPill, "检测中", Tone.NEUTRAL)
+            !st.hasRoot -> ui.setPill(xiaoAiStatusPill, "需 Root 权限", Tone.WARN)
+            cfg.restrictXiaoAiBackground && st.needsRecalibration ->
+                ui.setPill(xiaoAiStatusPill, "需重新校准", Tone.WARN)
+            cfg.restrictXiaoAiBackground || st.xiaoAiFullyRestricted ->
+                ui.setPill(xiaoAiStatusPill, "已精简省电", Tone.OK)
+            else -> ui.setPill(xiaoAiStatusPill, "未限制", Tone.NEUTRAL)
+        }
+
+        xiaoAiSummaryNote.text = when {
+            st == null -> "正在检测超级小爱后台状态与默认助理护航..."
+            !st.hasRoot -> "未检测到 Root 权限，暂无法读取或精简超级小爱后台策略。"
+            else -> {
+                val proc = st.runningProcesses
+                val procLine = if (proc.processCount == 0) {
+                    "超级小爱常驻：0 个进程（0 MB）"
+                } else {
+                    "超级小爱常驻：${proc.processCount} 个进程（约 ${proc.totalRssMb} MB）"
+                }
+                val vtLabel = if (st.voiceTriggersDisabled) "已关闭" else "开启中"
+                val bgLabel = if (st.voiceAssistRestricted) "已限制" else "未限制"
+                val policyLine = "语音唤醒：$vtLabel · 小爱后台策略：$bgLabel"
+                val assistantPkg = st.protectedAssistantPackage
+                val guardLine = when {
+                    assistantPkg == null -> "默认助理护航：当前未设为第三方助理"
+                    !st.protectedAssistantInstalled -> "${formatAssistantLabel(assistantPkg)} 自启与白名单：未检测到已安装"
+                    st.protectedAssistantGuarded -> "${formatAssistantLabel(assistantPkg)} 自启与白名单：已护航"
+                    else -> "${formatAssistantLabel(assistantPkg)} 自启与白名单：未护航"
+                }
+                listOf(procLine, policyLine, guardLine).joinToString("\n")
+            }
+        }
+
+        val showRecalibrate = cfg.restrictXiaoAiBackground && st?.needsRecalibration == true
+        recalibrateButton.visibility = if (showRecalibrate) View.VISIBLE else View.GONE
+        recalibrateButton.isEnabled = !xiaoAiBusy
+    }
+
+    private fun formatAssistantLabel(pkg: String): String =
+        if (pkg == PKG_GOOGLE_SEARCH) "Google" else pkg
+
+    private fun onRestrictXiaoAiChanged(enabled: Boolean) {
+        if (xiaoAiBusy || enabled == cfg.restrictXiaoAiBackground) {
+            render()
+            return
+        }
+        xiaoAiBusy = true
+        xiaoAiPendingTarget = enabled
+        render()
+        xiaoAiIo.execute {
+            val result = if (enabled) {
+                XiaoAiBackgroundController.applyRestriction(app)
+            } else {
+                XiaoAiBackgroundController.restoreFromSnapshot(app)
+            }
+            if (result.ok) {
+                io.execute {
+                    val next = AssistantShortcutStore.read(app).copy(restrictXiaoAiBackground = enabled)
+                    val saved = runCatching { AssistantShortcutStore.write(app, next) }.getOrDefault(false)
+                    val refreshedSystem = AssistantShortcutStore.readSystemStatus(app)
+                    main.post {
+                        xiaoAiBusy = false
+                        xiaoAiPendingTarget = null
+                        if (result.status != null) xiaoAiStatus = result.status
+                        systemStatus = refreshedSystem
+                        if (saved) {
+                            revision++
+                            cfg = next
+                            Toast.makeText(app, result.message, Toast.LENGTH_SHORT).show()
+                        } else {
+                            Toast.makeText(
+                                app,
+                                if (enabled) "后台精简已执行，但保存开关状态失败，请检查权限"
+                                else "后台策略已恢复，但保存开关状态失败，请检查权限",
+                                Toast.LENGTH_SHORT,
+                            ).show()
+                        }
+                        render()
+                        if (resumed) ping()
+                    }
+                }
+            } else {
+                main.post {
+                    xiaoAiBusy = false
+                    xiaoAiPendingTarget = null
+                    if (result.status != null) xiaoAiStatus = result.status
+                    render()
+                    Toast.makeText(app, result.message, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    private fun recalibrateXiaoAiBackground() {
+        if (xiaoAiBusy) return
+        xiaoAiBusy = true
+        render()
+        xiaoAiIo.execute {
+            val result = XiaoAiBackgroundController.applyRestriction(app)
+            main.post {
+                xiaoAiBusy = false
+                if (result.status != null) xiaoAiStatus = result.status
+                render()
+                val msg = if (result.ok) {
+                    if (result.status?.protectedAssistantGuarded == true) {
+                        "已重新校准超级小爱后台与默认助理护航"
+                    } else {
+                        "已重新校准超级小爱后台策略"
+                    }
+                } else {
+                    result.message
+                }
+                Toast.makeText(app, msg, Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    private fun refreshXiaoAiStatus() {
+        xiaoAiIo.execute {
+            val st = runCatching { XiaoAiBackgroundController.inspect(app) }.getOrNull()
+            main.post {
+                if (!resumed || xiaoAiBusy) return@post
+                if (st != null) {
+                    xiaoAiStatus = st
+                    render()
+                }
+            }
+        }
     }
 
     private fun formatEntryState(ready: Boolean, rawValue: String): String = when {
@@ -335,6 +502,7 @@ internal class AssistantShortcutPanel(private val host: Activity, private val ui
                 }
             }
         }
+        refreshXiaoAiStatus()
         ping()
     }
 

@@ -8,6 +8,7 @@ enum class FeatureCategory(val title: String) {
     DESKTOP_VISUAL("桌面与视觉"),
     NAVIGATION_GESTURE("导航与手势"),
     NOTIFICATION_STATUS("通知与状态栏"),
+    SYSTEM_PRIVACY("系统与隐私"),
 }
 
 data class FeatureDescriptor(
@@ -32,6 +33,7 @@ object FeatureRegistry {
     const val ASSISTANT_SHORTCUT = "assistant_shortcut"
     const val NOTIF_PRIORITY = "notif_priority"
     const val STATUSBAR_CLUSTER = "statusbar_cluster"
+    const val A11Y_HIDE = "a11y_hide"
 
     val features = listOf(
         FeatureDescriptor(WALLPAPER_BLUR, FeatureCategory.DESKTOP_VISUAL, "桌面分页模糊",
@@ -54,7 +56,7 @@ object FeatureRegistry {
             listOf("android", "com.android.systemui"), R.drawable.ic_mod_bar),
         FeatureDescriptor(ASSISTANT_SHORTCUT, FeatureCategory.NAVIGATION_GESTURE, "默认助理与识屏唤醒",
             "长按电源键与小白条长按/双击唤起 Gemini 或画圈搜索",
-            listOf("Gemini", "小爱", "电源键", "小白条", "识屏", "画圈搜索", "Circle to Search", "默认助理", "语音助手", "assistant"),
+            listOf("Gemini", "小爱", "超级小爱", "电源键", "小白条", "识屏", "画圈搜索", "Circle to Search", "默认助理", "语音助手", "后台精简", "省电", "assistant"),
             listOf("android"), R.drawable.ic_mod_assistant),
         FeatureDescriptor(NOTIF_PRIORITY, FeatureCategory.NOTIFICATION_STATUS, "通知优先级",
             "恢复应用置顶与通知渠道四档重要程度", listOf("notification", "优先", "紧急", "系统设置", "系统界面"),
@@ -62,6 +64,10 @@ object FeatureRegistry {
         FeatureDescriptor(STATUSBAR_CLUSTER, FeatureCategory.NOTIFICATION_STATUS, "状态栏信号电量合体",
             "将双卡信号、电池和网络制式合为一枚图标", listOf("信号电量", "双卡", "电池", "Wi-Fi", "B1", "B2", "B3", "B4"),
             listOf("com.android.systemui"), R.drawable.ic_mod_statusbar_cluster),
+        FeatureDescriptor(A11Y_HIDE, FeatureCategory.SYSTEM_PRIVACY, "无障碍状态隐匿",
+            "在系统框架层向指定应用隐藏无障碍与 UiAutomation 状态",
+            listOf("无障碍", "隐匿", "银行", "a11y", "accessibility", "UiAutomation", "GKD", "防检测", "系统框架"),
+            listOf("android"), R.drawable.ic_mod_a11y_hide),
     )
 
     fun byId(id: String?) = features.firstOrNull { it.id == id }
