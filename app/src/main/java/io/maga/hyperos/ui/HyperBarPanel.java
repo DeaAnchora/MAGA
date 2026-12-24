@@ -59,13 +59,13 @@ public final class HyperBarPanel {
         @Override public void onChange(boolean selfChange) { if (started) reload(); }
     };
     private final Runnable ticker = new Runnable() {
-        @Override public void run() { reload(); main.postDelayed(this, 6000); }
+        @Override public void run() { if (started && !observing) { reload(); main.postDelayed(this, 6000); } }
     };
     private ConfigModel config = ConfigModel.defaults();
     private RuntimeState runtime = RuntimeState.empty();
     private String revision = "", query = "", migrationAttemptedRevision = "";
     private boolean started, observing, binding, writing, showSystem, loading = true, loadFailed;
-    private int filter;
+    private int filter, bootCount;
     private List<App> installed = List.of(), shown = List.of();
     private List<ScanPolicy.Target> scanTargets = List.of();
     private boolean resumed, scanStarting, cleaningDetector, cleanupAttempted, restoringScanConfig, scanRestoreAttempted;
@@ -136,7 +136,8 @@ public final class HyperBarPanel {
         BatchScanState.addListener(scanListener);
         renderScan();
         observing = ConfigStore.observeAppSettings(host, observer);
-        main.post(ticker);
+        if (observing) reload();
+        else main.post(ticker);
     }
 
     public void resume() {
@@ -295,15 +296,19 @@ public final class HyperBarPanel {
             });
         });
     }
+    private int bootCount() {
+        if (bootCount <= 0) bootCount = ConfigStore.currentBootCount(host);
+        return bootCount;
+    }
     private void reload() {
         if (host.isDestroyed() || status == null) return;
         try {
             ConfigStore.Snapshot snap = ConfigStore.read(host);
             RuntimeState next = ConfigStore.runtime(host);
             boolean changed = !revision.equals(snap.revision);
-            boolean newDecision = !next.sameDecision(runtime);
+            boolean newDecision = !next.sameDecision(runtime) || next.systemServerHookActive != runtime.systemServerHookActive;
             revision = snap.revision; config = snap.model; runtime = next;
-            boolean active = runtime.activeNow(System.currentTimeMillis());
+            boolean active = runtime.activeNow(System.currentTimeMillis(), bootCount());
             status.setText(active ? "系统框架 Hook 已激活" : "尚未收到系统框架心跳");
             boolean authorized = ConfigStore.hasWritePermission(host);
             if (authorized && snap.needsSchemaMigration && !snap.revision.equals(migrationAttemptedRevision)) {
@@ -672,7 +677,7 @@ public final class HyperBarPanel {
             Mode manual = config.configuredMode(a.pkg());
             ConfigModel.AutoCacheEntry cached = config.autoCache.get(a.pkg());
             boolean keepDefault = cached != null && cached.keepDefault;
-            boolean current = runtime.matches(a.pkg(), System.currentTimeMillis()) && revision.equals(runtime.configRevision);
+            boolean current = runtime.matches(a.pkg(), System.currentTimeMillis(), bootCount()) && revision.equals(runtime.configRevision);
             var preview = ScanPolicy.preview(config, a.pkg(), a.info().targetSdkVersion);
             Mode display = keepDefault ? Mode.NORMAL : manual != Mode.AUTO ? manual : current ? runtime.effectiveMode : preview.mode;
             badge.setText((keepDefault || manual == Mode.AUTO ? "自动 · " : "手动 · ") + (display == Mode.TRANSPARENT_BG ? "隐藏背景" : display == Mode.NORMAL ? "正常" : display.label));

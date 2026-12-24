@@ -139,6 +139,30 @@ class MagaConfigBackupTest {
         reject { it.put("lockscreenClock", config.toJson().put("enabled", "true")) }
         reject { it.put("lockscreenClock", config.toJson().put("landscapeOffsetY", 66)) }
     }
+    @Test fun assistantShortcutRoundTripAndLegacy() {
+        val config = io.maga.hyperos.assistant.AssistantShortcutConfig(
+            powerLongPress = true,
+            gesturePillLongPress = true,
+            pillLongPressAction = io.maga.hyperos.assistant.ScreenTriggerAction.CIRCLE_TO_SEARCH,
+            gesturePillDoubleTap = true,
+            pillDoubleTapAction = io.maga.hyperos.assistant.ScreenTriggerAction.GEMINI_OVERLAY,
+            debug = true,
+        )
+        val parsed = MagaConfigBackup.parse(MagaConfigBackup.encode(bar, page, n, "1", 10L, assistantShortcut = config))
+        assertEquals(config, parsed.assistantShortcut)
+        assertEquals(config, parsed.assistantShortcutToApply(ConfigBackup.ImportMode.REPLACE))
+        assertTrue(parsed.description().contains(config.summaryText()))
+        assertNull(parsed.assistantShortcutToApply(ConfigBackup.ImportMode.MERGE_KEEP_LOCAL))
+        assertNull(MagaConfigBackup.parse(file()).assistantShortcutToApply(ConfigBackup.ImportMode.REPLACE))
+        assertNull(MagaConfigBackup.parse(bar.toJson()).assistantShortcut)
+    }
+    @Test fun rejectsInvalidAssistantShortcutSection() {
+        val config = io.maga.hyperos.assistant.AssistantShortcutConfig.DEFAULT
+        reject { it.put("assistantShortcut", JSONObject.NULL) }
+        reject { it.put("assistantShortcut", config.toJson().put("powerLongPress", "true")) }
+        reject { it.put("assistantShortcut", config.toJson().put("pillLongPressAction", "BAD")) }
+        reject { it.put("assistantShortcut", config.toJson().apply { remove("debug") }) }
+    }
     private fun file()=MagaConfigBackup.encode(bar,page,n,"1.0.0",123L)
     private fun reject(change:(JSONObject)->Unit){val obj=JSONObject(file());change(obj);assertThrows(IllegalArgumentException::class.java){MagaConfigBackup.parse(obj.toString())}}
     @Test fun allSectionsRoundTrip(){val parsed=MagaConfigBackup.parse("\uFEFF"+file());assertEquals(page,parsed.page);assertEquals(n,parsed.notifications);assertEquals(bar.toJson(),parsed.config().toJson());assertEquals(123L,parsed.exportedAt())}

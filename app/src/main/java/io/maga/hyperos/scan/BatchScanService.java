@@ -384,6 +384,7 @@ public final class BatchScanService extends Service {
 
         private ConfigModel.AutoCacheEntry waitForWindow(String pkg, long start, long startedAt, String scanRevision) {
             long deadline = start + ScanPolicy.APP_TIMEOUT;
+            int bootCount = ConfigStore.currentBootCount(BatchScanService.this);
             var state = ScanPolicy.State.INITIAL;
             while (!cancelled) {
                 long pollStart = SystemClock.elapsedRealtime();
@@ -397,7 +398,7 @@ public final class BatchScanService extends Service {
                     Boolean adapted = null, hidden = null;
                     if (pkg.equals(inspection.activePkg()) && !inspection.landscape()) {
                         RuntimeState runtime = ConfigStore.runtime(BatchScanService.this);
-                        if (runtime.matches(pkg, System.currentTimeMillis()) && runtime.updatedAt >= startedAt
+                        if (runtime.matches(pkg, System.currentTimeMillis(), bootCount) && runtime.updatedAt >= startedAt
                                 && scanRevision.equals(runtime.configRevision)) {
                             adapted = runtime.windowAdapted;
                             hidden = runtime.navHiddenByApp;

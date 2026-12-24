@@ -9,33 +9,49 @@ public final class RuntimeState {
     public final String foregroundPkg, reason, configRevision;
     public final Mode effectiveMode;
     public final boolean windowAdapted, navHiddenByApp, systemServerHookActive, imeVisible, eligible;
-    public final int targetSdk, vsysui;
+    public final int targetSdk, vsysui, bootCount;
     public final long updatedAt;
 
     public RuntimeState(String pkg, Mode mode, String reason, boolean adapted, int targetSdk, int vsysui,
                         boolean navHidden, boolean active, long updatedAt, boolean imeVisible, boolean eligible,
                         String configRevision) {
+        this(pkg, mode, reason, adapted, targetSdk, vsysui, navHidden, active, updatedAt, imeVisible, eligible,
+                configRevision, 0);
+    }
+    public RuntimeState(String pkg, Mode mode, String reason, boolean adapted, int targetSdk, int vsysui,
+                        boolean navHidden, boolean active, long updatedAt, boolean imeVisible, boolean eligible,
+                        String configRevision, int bootCount) {
         foregroundPkg = pkg; effectiveMode = mode; this.reason = reason; windowAdapted = adapted;
         this.targetSdk = targetSdk; this.vsysui = vsysui; navHiddenByApp = navHidden;
         systemServerHookActive = active; this.updatedAt = updatedAt; this.imeVisible = imeVisible;
-        this.eligible = eligible; this.configRevision = configRevision;
+        this.eligible = eligible; this.configRevision = configRevision; this.bootCount = bootCount;
     }
     public static RuntimeState empty() {
-        return new RuntimeState("", Mode.NORMAL, "等待系统窗口状态", false, -1, 0, false, false, 0, false, false, "");
+        return new RuntimeState("", Mode.NORMAL, "等待系统窗口状态", false, -1, 0, false, false, 0, false, false, "", 0);
     }
-    public RuntimeState heartbeat(long time) {
+    public RuntimeState heartbeat(long time) { return heartbeat(time, bootCount); }
+    public RuntimeState heartbeat(long time, int bootCount) {
         return new RuntimeState(foregroundPkg, effectiveMode, reason, windowAdapted, targetSdk, vsysui,
-                navHiddenByApp, true, time, imeVisible, eligible, configRevision);
+                navHiddenByApp, true, time, imeVisible, eligible, configRevision, bootCount);
     }
     public boolean activeNow(long now) {
         return systemServerHookActive && updatedAt > 0 && now >= updatedAt && now - updatedAt <= MAX_AGE_MS;
     }
+    public boolean activeNow(long now, int currentBootCount) {
+        if (!systemServerHookActive) return false;
+        if (bootCount > 0 && currentBootCount > 0) return bootCount == currentBootCount;
+        return activeNow(now);
+    }
     public boolean matches(String pkg, long now) { return !foregroundPkg.isEmpty() && foregroundPkg.equals(pkg) && activeNow(now); }
+    public boolean matches(String pkg, long now, int currentBootCount) {
+        return !foregroundPkg.isEmpty() && foregroundPkg.equals(pkg) && activeNow(now, currentBootCount);
+    }
     public boolean sameDecision(RuntimeState old) {
         return old != null && foregroundPkg.equals(old.foregroundPkg) && effectiveMode == old.effectiveMode
                 && reason.equals(old.reason) && windowAdapted == old.windowAdapted && targetSdk == old.targetSdk
                 && vsysui == old.vsysui && navHiddenByApp == old.navHiddenByApp && imeVisible == old.imeVisible
-                && eligible == old.eligible && configRevision.equals(old.configRevision);
+                && eligible == old.eligible && configRevision.equals(old.configRevision)
+                && bootCount == old.bootCount;
     }
     public String toJson() {
         try {
@@ -43,7 +59,8 @@ public final class RuntimeState {
                     .put("reason", reason).put("windowAdapted", windowAdapted).put("targetSdk", targetSdk)
                     .put("vsysui", vsysui).put("navHiddenByApp", navHiddenByApp)
                     .put("systemServerHookActive", systemServerHookActive).put("updatedAt", updatedAt)
-                    .put("imeVisible", imeVisible).put("eligible", eligible).put("configRevision", configRevision).toString();
+                    .put("imeVisible", imeVisible).put("eligible", eligible).put("configRevision", configRevision)
+                    .put("bootCount", bootCount).toString();
         } catch (JSONException e) { throw new IllegalStateException(e); }
     }
     public static RuntimeState fromJson(String raw) {
@@ -53,7 +70,8 @@ public final class RuntimeState {
             return new RuntimeState(j.optString("foregroundPkg"), Mode.parse(j.optString("effectiveMode"), Mode.NORMAL),
                     j.optString("reason"), j.optBoolean("windowAdapted"), j.optInt("targetSdk", -1), j.optInt("vsysui"),
                     j.optBoolean("navHiddenByApp"), j.optBoolean("systemServerHookActive"), j.optLong("updatedAt"),
-                    j.optBoolean("imeVisible"), j.optBoolean("eligible"), j.optString("configRevision"));
+                    j.optBoolean("imeVisible"), j.optBoolean("eligible"), j.optString("configRevision"),
+                    j.optInt("bootCount", 0));
         } catch (JSONException e) { return empty(); }
     }
 }

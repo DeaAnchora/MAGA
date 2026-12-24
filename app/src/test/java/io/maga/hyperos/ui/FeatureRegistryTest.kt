@@ -8,7 +8,7 @@ class FeatureRegistryTest {
     private val defaults = FeatureRegistry.features
 
     @Test fun registersOnlyRealModulesWithIconsAndScopes() {
-        assertEquals(listOf("wallpaper_blur", "dual_wallpaper", "lockscreen_clock", "tablet_home", "toolbox_theme", "hyper_bar", "notif_priority", "statusbar_cluster"), defaults.map { it.id })
+        assertEquals(listOf("wallpaper_blur", "dual_wallpaper", "lockscreen_clock", "tablet_home", "toolbox_theme", "hyper_bar", "assistant_shortcut", "notif_priority", "statusbar_cluster"), defaults.map { it.id })
         assertTrue(defaults.all { it.iconRes != 0 && it.scopes.isNotEmpty() })
     }
 
@@ -22,7 +22,7 @@ class FeatureRegistryTest {
     @Test fun matchesTitleSubtitleAndCategory() {
         assertEquals(listOf("桌面分页模糊"), matches("桌面分页").map { it.title })
         assertEquals(listOf("wallpaper_blur"), matches("解锁渐入").map { it.id })
-        assertEquals(listOf("hyper_bar"), matches("导航与手势").map { it.id })
+        assertEquals(listOf("hyper_bar", "assistant_shortcut"), matches("导航与手势").map { it.id })
     }
 
     @Test fun matchesKeywordsAndScopesIgnoringCase() {
@@ -64,6 +64,14 @@ class FeatureRegistryTest {
             assertEquals(FeatureRegistry.LOCKSCREEN_CLOCK, entry.id)
             assertEquals(FeatureCategory.DESKTOP_VISUAL, entry.category)
             assertEquals(listOf("com.android.systemui"), entry.scopes)
+        }
+    }
+    @Test fun assistantShortcutSearchAndScope() {
+        for (query in listOf("Gemini", "小爱", "电源键", "识屏", "画圈搜索", "Circle to Search", "默认助理", "assistant")) {
+            val entry = matches(query).single()
+            assertEquals(FeatureRegistry.ASSISTANT_SHORTCUT, entry.id)
+            assertEquals(FeatureCategory.NAVIGATION_GESTURE, entry.category)
+            assertEquals(listOf("android"), entry.scopes)
         }
     }
     private fun matches(query: String) = FeatureRegistry.filterAndGroup(defaults, query).flatMap { it.features }

@@ -18,8 +18,9 @@ public final class HyperBarTileService extends TileService {
         @Override public void onChange(boolean selfChange) { if (listening) refresh(); }
     };
     private boolean listening, observing, writing;
+    private int bootCount;
     private final Runnable periodic = new Runnable() {
-        @Override public void run() { if (listening) { refresh(); main.postDelayed(this, 6000); } }
+        @Override public void run() { if (listening && !observing) { refresh(); main.postDelayed(this, 6000); } }
     };
 
     @Override public void onStartListening() {
@@ -27,7 +28,10 @@ public final class HyperBarTileService extends TileService {
         if (!listening) {
             listening = true;
             observing = ConfigStore.observeAppSettings(this, observer);
-            main.post(periodic);
+            if (observing) refresh();
+            else main.post(periodic);
+        } else {
+            refresh();
         }
     }
     @Override public void onStopListening() { stop(); super.onStopListening(); }
@@ -41,8 +45,12 @@ public final class HyperBarTileService extends TileService {
             getContentResolver().unregisterContentObserver(observer);
         }
     }
-    private static boolean usable(RuntimeState r) {
-        return r.activeNow(System.currentTimeMillis()) && !r.foregroundPkg.isEmpty();
+    private int bootCount() {
+        if (bootCount <= 0) bootCount = ConfigStore.currentBootCount(this);
+        return bootCount;
+    }
+    private boolean usable(RuntimeState r) {
+        return r.activeNow(System.currentTimeMillis(), bootCount()) && !r.foregroundPkg.isEmpty();
     }
     private void refresh() {
         Tile tile;

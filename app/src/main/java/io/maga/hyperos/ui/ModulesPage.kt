@@ -189,6 +189,10 @@ internal class ModulesPage(
                 Live(if (it.enabled) Status.ON else Status.OFF, if (scan.running) "扫描进行中 · ${scan.completed}/${scan.total}"
                     else "手动 ${it.manualModes.size} 项 · 自动扫描 ${it.autoCache.size} 项")
             },
+            FeatureRegistry.ASSISTANT_SHORTCUT to runCatching {
+                val assist = io.maga.hyperos.assistant.AssistantShortcutStore.read(context)
+                Live(if (assist.anyEnabled()) Status.ON else Status.OFF, assist.summaryText())
+            }.getOrNull(),
             FeatureRegistry.NOTIF_PRIORITY to priority,
             FeatureRegistry.STATUSBAR_CLUSTER to runCatching {
                 val cluster = io.maga.hyperos.statusbar.StatusBarClusterStore.read(context)

@@ -1,8 +1,8 @@
 # MAGA — Make Android Great Again
 
-面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.3.1 (6)`。
+面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.4.0 (7)`。
 
-本版在 `1.3.0` 基础上重点升级了小米壁纸跨机型 R8 抗混淆动态解析与优雅降级、彻底移除了 LSPosed v2.x 已废弃的 `xposedsharedprefs` / `MODE_WORLD_READABLE` 共享配置（兼顾 LSPosed 1.9 / 1.10 与 2.x 全版本兼容），并优化了平板横屏下「桌面分页模糊」预览卡片的排版与比例。现已覆盖桌面分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面增强、小白条优化、通知优先级修复、工具箱配色统一与状态栏信号电量合体八大功能。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
+本版在 `1.3.1` 基础上新增 **「默认助理与识屏唤醒」** 模块（支持长按电源键 0.5 秒唤起默认数字助理、长按小白条唤起 Google 圈选搜索或默认助理、双击小白条唤起默认助理或圈选搜索，并针对国行 HyperOS 重启后重置 `voice_interaction_service` 为小爱的问题提供事件驱动自愈），同时对 **「小白条优化」** 进行了深度省电重构（彻底移除 `system_server` 6 秒周期性写库心跳并拆离 `SystemUI` 主线程配置反序列化）。现已覆盖桌面分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面增强、小白条优化、通知优先级修复、工具箱配色统一、状态栏信号电量合体与默认助理与识屏唤醒九大功能。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
 
 - **主模块**：Android 14（API 34）及以上，LSPosed API 82+（兼容 LSPosed 1.9 / 1.10 与 2.x，不依赖已废弃的 `xposedsharedprefs`）。
 - **平板桌面增强**：另需 ARM64、Android 15（API 35）及以上、KernelSU 和支持 API 3 的 Zygisk Next。配套模块针对 HyperOS 4 Pad 的系统桌面 `com.miui.home` 版本 `801030343`，不作为其他功能的前置条件。
@@ -14,7 +14,7 @@
 | Xiaomi 17 Pro Max | HyperOS 4（`OS4.0.8.0.XPBCNXM`） | 17 | — |
 | Xiaomi Pad | HyperOS 4（`OS4.0.4.0.XAOCNXM`） | 17 | `801030343` |
 
-桌面分页模糊、状态栏信号电量合体与工具箱配色统一已在上述手机和平板上实机验证；横竖屏独立壁纸、平板锁屏时钟位置与平板桌面增强已在 HyperOS 4 平板上实机验证。不同 ROM 和系统应用版本的私有接口可能有差异，升级前请备份配置。
+桌面分页模糊、状态栏信号电量合体、工具箱配色统一与默认助理与识屏唤醒已在上述手机或平板上实机验证；横竖屏独立壁纸、平板锁屏时钟位置与平板桌面增强已在 HyperOS 4 平板上实机验证。不同 ROM 和系统应用版本的私有接口可能有差异，升级前请备份配置。
 
 ## 作用域与功能
 
@@ -28,6 +28,7 @@
 | 通知优先级与重要程度修复 | `com.android.settings`、`com.android.systemui` | 恢复设置入口，调整通知排序和状态栏显示。 |
 | 工具箱配色统一 | `com.miui.securitycenter` | 统一视频工具箱、游戏工具箱与侧边栏材质（深色磨砂 / 液态毛玻璃）。 |
 | 状态栏信号电量合体 | `com.android.systemui` | 将双卡蜂窝信号、网络制式/Wi-Fi 与环形电量合并为一枚紧凑图标，覆盖主状态栏、锁屏与控制中心。 |
+| 默认助理与识屏唤醒 | `android` | 拦截电源键 0.5 秒长按、小白条长按与双击手势，改唤默认数字助理（如 Gemini）或 Google 圈选搜索，并自动修复国行 HyperOS `voice_interaction_service` 漂移。 |
 | 模块自检 | `io.maga.hyperos` | 检测 MAGA 自身的 LSPosed 激活状态。 |
 
 ### 桌面分页模糊
@@ -64,6 +65,8 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 支持按应用设置策略、无障碍底栏检测、批量扫描、结果筛选、全局回退、键盘恢复与快捷设置磁贴。批量扫描可暂停、继续或停止；扫描期间临时启用无障碍服务并显示前台通知，完成或取消后恢复原状态。
 
+运行状态通过 `BOOT_COUNT` 会话校验与纯事件驱动写入同步，应用停留、锁屏及息屏期间零定时心跳写库；`SystemUI` 侧将配置、运行状态与导航模式监听彻底拆离并迁移至后台线程，避免重复反序列化完整应用扫描缓存。
+
 ### 通知优先级与重要程度修复
 
 - **应用通知置顶**：在系统设置的单应用通知页开启「优先」，系统界面在同一通知分区内优先显示该应用的通知。
@@ -79,6 +82,15 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 支持整体缩放（85–120%），并可对电量数字、网络制式 / Wi-Fi、电量环与信号图标分别独立调节粗细与大小，全部 8 项滑块均以默认视觉效果作为正中点 `100%`，并按需自动扩展画布防止边缘裁切。拖动时实时预览，保存后同步至主状态栏、锁屏和控制中心，无需重启。兼容超级岛：系统为超级岛隐藏原电量槽时，聚合图标随之隐藏。
 
+### 默认助理与识屏唤醒
+
+面向已将系统默认数字助理设为第三方助理（如 Google / Gemini）的 HyperOS 国行设备，默认全部关闭，须按需手动开启：
+
+- **长按电源键 0.5 秒唤醒默认助理**：接管小米 `power_long_press` 唤醒小爱路径，改走系统默认数字助理浮层，保留 3 秒关机/重启菜单并吞掉抬手尾随事件。
+- **长按小白条（及三键长按主页）识屏 / 助理**：拦截超级小爱识屏触发，可选「Google 圈选搜索（Circle to Search）」或「默认助理浮层（Gemini）」，自动同步手势识屏相关安全标志并采用兼容 Android 17 国行框架的 `showSessionForActiveService` 会话通道。
+- **双击小白条唤醒**：拦截双击导航提示线小爱入口，可选「默认助理浮层（Gemini）」或「Google 圈选搜索」。
+- **国行 `voice_interaction_service` 自动修复**：针对国行 HyperOS 重启后即使已设 Google 为默认助理仍将 `voice_interaction_service` 改回小爱的问题，提供事件驱动与启动/解锁自愈对齐，并在面板中展示当前同步状态与一键修复按钮。
+
 ## 安装与使用
 
 ### 从独立模块迁移
@@ -87,7 +99,7 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 ### 主模块（LSPosed）
 
-1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.3.1-release.apk`。
+1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.4.0-release.apk`。
 2. 在 LSPosed 中启用 **MAGA**，勾选上表所列推荐作用域，重启设备。
 3. 在「模块」页检查激活状态与权限。需要写入系统设置时，可通过 Root 授权，或执行 `adb shell pm grant io.maga.hyperos android.permission.WRITE_SECURE_SETTINGS`。
 4. 进入相应功能页启用所需选项。若分页模糊未收到滑动信号，可在页面内开启滑动信号、重启小米壁纸并检查回执。通知功能开启后，请重新进入系统通知设置页。
@@ -100,9 +112,9 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 ## 配置与备份
 
-「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸分页模糊配置，`dualWallpaper` 保存横竖屏壁纸参数（不含图片文件），`lockscreenClock` 保存平板锁屏时钟偏移配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表，`toolboxTheme` 保存工具箱材质模式与普通侧边栏同步开关，`statusBarCluster` 保存状态栏合体的开关、样式和调节参数。
+「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸分页模糊配置，`dualWallpaper` 保存横竖屏壁纸参数（不含图片文件），`lockscreenClock` 保存平板锁屏时钟偏移配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表，`toolboxTheme` 保存工具箱材质模式与普通侧边栏同步开关，`statusBarCluster` 保存状态栏合体的开关、样式和调节参数，`assistantShortcut` 保存默认助理与识屏唤醒的开关及动作选项。
 
-- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，并合并置顶应用名单。横竖屏壁纸参数、锁屏时钟位置、工具箱与状态栏合体仅在「覆盖」且备份包含对应段时更新；缺少对应段时保留本地配置（覆盖导入横竖屏壁纸参数时会保留本地已导入的图片版本）。
+- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，并合并置顶应用名单。横竖屏壁纸参数、锁屏时钟位置、工具箱、状态栏合体与默认助理配置仅在「覆盖」且备份包含对应段时更新；缺少对应段时保留本地配置（覆盖导入横竖屏壁纸参数时会保留本地已导入的图片版本）。
 - 旧版 `HyperBarOpt` 备份支持封装格式和裸配置，不替换壁纸与通知配置。
 - 备份不包含系统通知渠道对象。导入不会批量改写渠道重要程度。
 
@@ -116,10 +128,11 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 | `Settings.Secure`：`maga_notif_pin_v1` | 按用户保存的置顶应用包名列表 |
 | `Settings.Global`：`maga_toolbox_mode`、`maga_toolbox_normal_sidebar` | 工具箱材质模式及普通侧边栏同步开关 |
 | `Settings.Global`：`maga_statusbar_cluster` | 状态栏合体配置（JSON） |
+| `Settings.Global`：`maga_assistant_shortcut` | 默认助理与识屏唤醒配置（JSON） |
 
 ## 工程结构与构建
 
-主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`dualwallpaper/`、`lockclock/`、`home/`、`notif/`、`toolbox/`、`statusbar/` 分别实现壁纸分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面、通知、工具箱配色统一和状态栏信号电量合体；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
+主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`dualwallpaper/`、`lockclock/`、`home/`、`notif/`、`toolbox/`、`statusbar/`、`assistant/` 分别实现壁纸分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面、通知、工具箱配色统一、状态栏信号电量合体和默认助理与识屏唤醒；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
 
 ### APK 与单元测试
 

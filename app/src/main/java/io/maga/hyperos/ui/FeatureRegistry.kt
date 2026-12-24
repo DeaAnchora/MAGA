@@ -29,6 +29,7 @@ object FeatureRegistry {
     const val TOOLBOX_THEME = "toolbox_theme"
     const val TABLET_HOME = "tablet_home"
     const val HYPER_BAR = "hyper_bar"
+    const val ASSISTANT_SHORTCUT = "assistant_shortcut"
     const val NOTIF_PRIORITY = "notif_priority"
     const val STATUSBAR_CLUSTER = "statusbar_cluster"
 
@@ -51,6 +52,10 @@ object FeatureRegistry {
         FeatureDescriptor(HYPER_BAR, FeatureCategory.NAVIGATION_GESTURE, "小白条优化",
             "按应用控制手势提示线与背景", listOf("HyperBar", "底部栏", "全面屏", "IME", "扫描", "系统框架", "系统界面"),
             listOf("android", "com.android.systemui"), R.drawable.ic_mod_bar),
+        FeatureDescriptor(ASSISTANT_SHORTCUT, FeatureCategory.NAVIGATION_GESTURE, "默认助理与识屏唤醒",
+            "长按电源键与小白条长按/双击唤起 Gemini 或画圈搜索",
+            listOf("Gemini", "小爱", "电源键", "小白条", "识屏", "画圈搜索", "Circle to Search", "默认助理", "语音助手", "assistant"),
+            listOf("android"), R.drawable.ic_mod_assistant),
         FeatureDescriptor(NOTIF_PRIORITY, FeatureCategory.NOTIFICATION_STATUS, "通知优先级",
             "恢复应用置顶与通知渠道四档重要程度", listOf("notification", "优先", "紧急", "系统设置", "系统界面"),
             listOf("com.android.settings", "com.android.systemui"), R.drawable.ic_mod_notif),

@@ -52,6 +52,7 @@ class MainActivity : AppCompatActivity() {
     private var tablet: io.maga.hyperos.home.TabletHomePanel? = null
     private var dual: DualWallpaperPanel? = null
     private var lockscreenClock: LockscreenClockPanel? = null
+    private var assistantShortcut: io.maga.hyperos.assistant.AssistantShortcutPanel? = null
     private lateinit var portraitPicker: ActivityResultLauncher<Array<String>>
     private lateinit var landscapePicker: ActivityResultLauncher<Array<String>>
     private fun dualPanel() = dual ?: DualWallpaperPanel(this,ui) { o ->
@@ -165,6 +166,7 @@ class MainActivity : AppCompatActivity() {
                 FeatureRegistry.WALLPAPER_BLUR -> (wallpaper ?: WallpaperPanel(this).also { it.build(); wallpaper = it }).view
                 FeatureRegistry.STATUSBAR_CLUSTER -> (statusBarCluster ?: io.maga.hyperos.statusbar.StatusBarClusterPanel(this, ui).also { statusBarCluster = it }).view
                 FeatureRegistry.HYPER_BAR -> hyperBar.view
+                FeatureRegistry.ASSISTANT_SHORTCUT -> (assistantShortcut ?: io.maga.hyperos.assistant.AssistantShortcutPanel(this, ui).also { assistantShortcut = it }).view
                 FeatureRegistry.NOTIF_PRIORITY -> (notifications ?: NotificationPanel(this, ui).also { notifications = it }).view
                 else -> error("No detail page for ${current.id}")
             }
@@ -194,6 +196,7 @@ class MainActivity : AppCompatActivity() {
             FeatureRegistry.TABLET_HOME -> tablet?.resume()
             FeatureRegistry.DUAL_WALLPAPER -> dual?.resume()
             FeatureRegistry.LOCKSCREEN_CLOCK -> lockscreenClock?.resume()
+            FeatureRegistry.ASSISTANT_SHORTCUT -> assistantShortcut?.resume()
             FeatureRegistry.WALLPAPER_BLUR -> wallpaper?.onResume()
             FeatureRegistry.NOTIF_PRIORITY -> notifications?.resume()
         }
@@ -204,6 +207,7 @@ class MainActivity : AppCompatActivity() {
             FeatureRegistry.TABLET_HOME -> tablet?.pause()
             FeatureRegistry.DUAL_WALLPAPER -> dual?.pause()
             FeatureRegistry.LOCKSCREEN_CLOCK -> lockscreenClock?.pause()
+            FeatureRegistry.ASSISTANT_SHORTCUT -> assistantShortcut?.pause()
             FeatureRegistry.WALLPAPER_BLUR -> wallpaper?.onPause()
             FeatureRegistry.NOTIF_PRIORITY -> notifications?.pause()
         }

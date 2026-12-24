@@ -52,7 +52,14 @@ public final class ConfigStore {
             return false;
         }
     }
-    public static Snapshot read(Context c) { return new Snapshot(Settings.Global.getString(c.getContentResolver(), KEY_CONFIG)); }
+    public static String readRaw(Context c) { return Settings.Global.getString(c.getContentResolver(), KEY_CONFIG); }
+    public static Snapshot fromRaw(String raw) { return new Snapshot(raw); }
+    public static Snapshot read(Context c) { return fromRaw(readRaw(c)); }
+    public static int currentBootCount(Context c) {
+        if (c == null) return 0;
+        try { return Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, 0); }
+        catch (Throwable ignored) { return 0; }
+    }
     public static RuntimeState runtime(Context c) { return RuntimeState.fromJson(Settings.Global.getString(c.getContentResolver(), KEY_RUNTIME)); }
     public static boolean writeRuntime(Context c, RuntimeState runtime) {
         return Settings.Global.putString(c.getContentResolver(), KEY_RUNTIME, runtime.toJson());

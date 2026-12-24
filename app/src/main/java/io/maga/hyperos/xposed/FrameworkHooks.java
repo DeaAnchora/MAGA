@@ -13,6 +13,7 @@ import android.view.WindowManager;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
+import java.util.Objects;
 import java.util.function.Consumer;
 import io.maga.hyperos.core.ConfigModel.Mode;
 import io.maga.hyperos.core.ConfigStore;
@@ -24,19 +25,20 @@ import static io.maga.hyperos.xposed.Reflect.*;
 
 final class FrameworkHooks {
     private static final int NAV = WindowInsets.Type.navigationBars(), IME = WindowInsets.Type.ime();
-    private static final long MIN_WRITE = 400, HEARTBEAT = 6_000;
+    private static final long MIN_WRITE = 400;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final InsetsAccess insets;
     private volatile Handler io;
     private volatile Context context;
     private volatile ConfigStore.Snapshot config;
     private volatile boolean gestural;
+    private volatile int bootCount;
     private volatile RuntimeState pending = RuntimeState.empty();
     private volatile WeakReference<Object> display = new WeakReference<>(null), policy = new WeakReference<>(null);
+    private String lastConfigRaw;
     private RuntimeState published;
     private long lastWrite;
     private final Runnable write = this::publish;
-    private final Runnable heartbeat = this::heartbeat;
     private XC_MethodHook.Unhook insetsHook;
 
     FrameworkHooks(ClassLoader loader) throws ReflectiveOperationException {
@@ -150,6 +152,7 @@ final class FrameworkHooks {
         }
     }
     private void observe() {
+        bootCount = ConfigStore.currentBootCount(context);
         try {
             ContentObserver observer = new ContentObserver(io) {
                 @Override public void onChange(boolean selfChange) { loadConfig(); }
@@ -161,19 +164,29 @@ final class FrameworkHooks {
             }, new android.content.IntentFilter("android.intent.action.USER_SWITCHED"), null, io);
         } catch (Throwable e) { log("framework observer", e); }
         loadConfig();
-        heartbeat();
+        publish();
     }
     private void loadConfig() {
         try {
-            ConfigStore.Snapshot previous = config, next = ConfigStore.read(context);
+            ConfigStore.Snapshot previous = config;
+            String raw = ConfigStore.readRaw(context);
+            ConfigStore.Snapshot next = previous != null && Objects.equals(raw, lastConfigRaw)
+                    ? previous : ConfigStore.fromRaw(raw);
+            lastConfigRaw = raw;
             config = next;
-            boolean refreshAllApps = previous == null || previous.model.enabled != next.model.enabled
-                    || previous.model.fallbackModeWithoutA11y != next.model.fallbackModeWithoutA11y;
+            boolean prevGestural = gestural;
             int interaction = context.getResources().getIdentifier("config_navBarInteractionMode", "integer", "android");
             int resourceMode = interaction == 0 ? -1 : context.getResources().getInteger(interaction);
             int setting = Settings.Secure.getInt(context.getContentResolver(), "navigation_mode", resourceMode);
             gestural = setting == 2;
-            refresh(refreshAllApps);
+            boolean configChanged = previous == null || !previous.revision.equals(next.revision);
+            if (configChanged || prevGestural != gestural) {
+                boolean refreshAllApps = previous == null || previous.model.enabled != next.model.enabled
+                        || previous.model.fallbackModeWithoutA11y != next.model.fallbackModeWithoutA11y
+                        || prevGestural != gestural;
+                refresh(refreshAllApps);
+                publish();
+            }
         } catch (Throwable e) { log("framework config", e); }
     }
     private void refresh(boolean allApps) {
@@ -207,25 +220,34 @@ final class FrameworkHooks {
     }
     private void report(String pkg, ModeResolver.Decision d, int sdk, int vsysui, boolean adapted,
                         boolean hidden, boolean ime, boolean eligible, ConfigStore.Snapshot c) {
-        RuntimeState next = new RuntimeState(pkg, d.mode, d.reason, adapted, sdk, vsysui, hidden, true, 0, ime, eligible, c.revision);
+        RuntimeState next = new RuntimeState(pkg, d.mode, d.reason, adapted, sdk, vsysui, hidden, true, 0, ime, eligible, c.revision, bootCount);
         if (next.sameDecision(pending)) return;
         pending = next;
         Handler h = io;
         if (h != null && !h.hasCallbacks(write)) h.post(write);
     }
-    private void heartbeat() {
-        try { publish(); } finally { if (io != null) io.postDelayed(heartbeat, HEARTBEAT); }
-    }
     private void publish() {
         try {
-            long now = SystemClock.uptimeMillis(), age = now - lastWrite;
-            RuntimeState state = pending;
-            if (lastWrite != 0 && age < MIN_WRITE) {
-                io.removeCallbacks(write); io.postDelayed(write, MIN_WRITE - age); return;
+            int boot = bootCount;
+            if (boot <= 0) {
+                boot = ConfigStore.currentBootCount(context);
+                if (boot > 0) bootCount = boot;
             }
-            if (lastWrite != 0 && age < HEARTBEAT - MIN_WRITE && state.sameDecision(published)) return;
-            if (ConfigStore.writeRuntime(context, state.heartbeat(System.currentTimeMillis()))) published = state;
-            lastWrite = now;
+            RuntimeState state = pending;
+            RuntimeState candidate = state.bootCount == boot ? state : state.heartbeat(0, boot);
+            if (published != null && published.systemServerHookActive && published.bootCount == boot
+                    && candidate.sameDecision(published)) return;
+            long now = SystemClock.uptimeMillis(), age = now - lastWrite;
+            if (lastWrite != 0 && age < MIN_WRITE) {
+                io.removeCallbacks(write);
+                io.postDelayed(write, MIN_WRITE - age);
+                return;
+            }
+            RuntimeState out = state.heartbeat(System.currentTimeMillis(), boot);
+            if (ConfigStore.writeRuntime(context, out)) {
+                published = out;
+                lastWrite = now;
+            }
         } catch (Throwable e) { log("framework telemetry", e); }
     }
 

@@ -5,12 +5,15 @@ import android.app.KeyguardManager;
 import android.content.Context;
 import android.database.ContentObserver;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
+import android.os.Process;
 import android.provider.Settings;
 import android.view.View;
 import android.view.WindowInsets;
 import java.lang.ref.WeakReference;
 import java.lang.reflect.Method;
+import java.util.Objects;
 import io.maga.hyperos.core.ConfigModel.Mode;
 import io.maga.hyperos.core.ConfigStore;
 import io.maga.hyperos.core.ModeResolver;
@@ -23,14 +26,18 @@ final class SystemUiHooks {
     private static final int OEM_HIDE = 0x1000, NAV = WindowInsets.Type.navigationBars();
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Class<?> controllerType;
+    private volatile Handler io;
     private volatile Context context;
     private volatile ConfigStore.Snapshot config;
     private volatile RuntimeState runtime = RuntimeState.empty();
     private volatile boolean gestural;
+    private volatile int bootCount;
     private volatile String pkg = "";
     private volatile boolean ime, appHidesNav;
     private volatile int nativeAppearance;
     private volatile boolean legacyWithoutPackage;
+    private String lastConfigRaw;
+    private boolean navModeLoaded;
     private boolean skipBackgroundHook, forcedBg, appliedHide;
     private int nativeBg = -1, transparent = 0;
     private Method background;
@@ -121,24 +128,65 @@ final class SystemUiHooks {
     private synchronized void attach(Context c) {
         if (context != null) return;
         context = c.getApplicationContext() != null ? c.getApplicationContext() : c;
-        ContentObserver observer = new ContentObserver(main) {
-            @Override public void onChange(boolean selfChange) { reload(); }
-        };
-        try {
-            context.getContentResolver().registerContentObserver(ConfigStore.CONFIG_URI, false, observer);
-            context.getContentResolver().registerContentObserver(ConfigStore.RUNTIME_URI, false, observer);
-            context.getContentResolver().registerContentObserver(Settings.Secure.getUriFor("navigation_mode"), false, observer);
-        } catch (Throwable e) { log("ui observer", e); }
-        reload();
+        HandlerThread thread = new HandlerThread("MAGA-bar-ui-io", Process.THREAD_PRIORITY_BACKGROUND);
+        thread.start();
+        Handler worker = new Handler(thread.getLooper());
+        io = worker;
+        worker.post(this::observe);
     }
-    private void reload() {
+    private void observe() {
+        bootCount = ConfigStore.currentBootCount(context);
         try {
-            config = ConfigStore.read(context);
-            runtime = ConfigStore.runtime(context);
-            int id = context.getResources().getIdentifier("config_navBarInteractionMode", "integer", "android");
-            gestural = Settings.Secure.getInt(context.getContentResolver(), "navigation_mode", id == 0 ? -1 : context.getResources().getInteger(id)) == 2;
+            var resolver = context.getContentResolver();
+            resolver.registerContentObserver(ConfigStore.CONFIG_URI, false, new ContentObserver(io) {
+                @Override public void onChange(boolean selfChange) { reloadConfig(); }
+            });
+            resolver.registerContentObserver(ConfigStore.RUNTIME_URI, false, new ContentObserver(io) {
+                @Override public void onChange(boolean selfChange) { reloadRuntime(); }
+            });
+            resolver.registerContentObserver(Settings.Secure.getUriFor("navigation_mode"), false, new ContentObserver(io) {
+                @Override public void onChange(boolean selfChange) { reloadNavMode(); }
+            });
+        } catch (Throwable e) { log("ui observer", e); }
+        reloadConfig();
+        reloadRuntime();
+        reloadNavMode();
+    }
+    private void reloadConfig() {
+        try {
+            String raw = ConfigStore.readRaw(context);
+            if (config != null && Objects.equals(raw, lastConfigRaw)) return;
+            lastConfigRaw = raw;
+            config = ConfigStore.fromRaw(raw);
             queueRefresh();
         } catch (Throwable e) { log("ui config", e); }
+    }
+    private void reloadRuntime() {
+        try {
+            if (bootCount <= 0) {
+                int b = ConfigStore.currentBootCount(context);
+                if (b > 0) bootCount = b;
+            }
+            RuntimeState next = ConfigStore.runtime(context);
+            RuntimeState prev = runtime;
+            boolean sessionValid = next.bootCount > 0 && bootCount > 0;
+            if (next.sameDecision(prev) && next.bootCount == prev.bootCount
+                    && next.systemServerHookActive == prev.systemServerHookActive
+                    && (sessionValid || next.updatedAt == prev.updatedAt)) return;
+            runtime = next;
+            queueRefresh();
+        } catch (Throwable e) { log("ui runtime", e); }
+    }
+    private void reloadNavMode() {
+        try {
+            int id = context.getResources().getIdentifier("config_navBarInteractionMode", "integer", "android");
+            boolean nextGestural = Settings.Secure.getInt(context.getContentResolver(), "navigation_mode",
+                    id == 0 ? -1 : context.getResources().getInteger(id)) == 2;
+            if (navModeLoaded && nextGestural == gestural) return;
+            navModeLoaded = true;
+            gestural = nextGestural;
+            queueRefresh();
+        } catch (Throwable e) { log("ui nav mode", e); }
     }
     private void queueRefresh() { if (!main.hasCallbacks(refresh)) main.post(refresh); }
     private boolean systemSurface(Object ctrl, String app) {
@@ -165,7 +213,7 @@ final class SystemUiHooks {
         RuntimeState r = runtime;
         String app = legacyWithoutPackage ? r.foregroundPkg : pkg;
         if (c == null || !c.model.enabled || !gestural || systemSurface(ctrl, app)) return Mode.NORMAL;
-        boolean matches = r.matches(app, System.currentTimeMillis());
+        boolean matches = r.matches(app, System.currentTimeMillis(), bootCount);
         if (matches && !r.eligible) return Mode.NORMAL;
         if (c.model.imeRestore && (ime || (matches && r.imeVisible))) return Mode.NORMAL;
         // A matching framework window is authoritative; never drive an unrelated app's handle.

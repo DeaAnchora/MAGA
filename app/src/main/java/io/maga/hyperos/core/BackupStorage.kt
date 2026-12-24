@@ -5,6 +5,8 @@ import android.content.Context
 import io.maga.hyperos.toolbox.ToolboxThemeStore
 import io.maga.hyperos.statusbar.StatusBarClusterStore
 import android.content.Intent
+import io.maga.hyperos.assistant.AssistantShortcutStore
+import io.maga.hyperos.assistant.needsOmniSettings
 import io.maga.hyperos.dualwallpaper.DualWallpaperStore
 import io.maga.hyperos.lockclock.LockscreenClockStore
 import io.maga.hyperos.pageblur.*
@@ -13,7 +15,7 @@ import io.maga.hyperos.notif.NotifPriorityStore.*
 
 internal object BackupStorage {
     private fun notifications(c:Context)=MagaConfigBackup.Notifications(SecurePrefs.on(c,PIN),SecurePrefs.on(c,IMPORTANCE),SecurePrefs.pins(c))
-    @JvmStatic fun export(c:Context,bar:ConfigModel,version:String,time:Long)=MagaConfigBackup.encode(bar,PageBlurStore.read(c),notifications(c),version,time,ToolboxThemeStore.read(c),StatusBarClusterStore.read(c),DualWallpaperStore.read(c),LockscreenClockStore.read(c))
+    @JvmStatic fun export(c:Context,bar:ConfigModel,version:String,time:Long)=MagaConfigBackup.encode(bar,PageBlurStore.read(c),notifications(c),version,time,ToolboxThemeStore.read(c),StatusBarClusterStore.read(c),DualWallpaperStore.read(c),LockscreenClockStore.read(c),AssistantShortcutStore.read(c))
     private fun write(c:Context,n:MagaConfigBackup.Notifications):Boolean = SecurePrefs.put(c,LIST,encode(n.pins)) &&
         SecurePrefs.put(c,PIN,if(n.pinEnabled)"1" else "0") && SecurePrefs.put(c,IMPORTANCE,if(n.importanceEnabled)"1" else "0")
     @JvmStatic fun apply(c:Context,backup:MagaConfigBackup.Snapshot,mode:ConfigBackup.ImportMode):Boolean {
@@ -29,7 +31,10 @@ internal object BackupStorage {
         val previousCluster=cluster?.let { StatusBarClusterStore.read(c) }
         val clock = backup.lockscreenClockToApply(mode)
         val previousClock = clock?.let { LockscreenClockStore.read(c) }
+        val assistant = backup.assistantShortcutToApply(mode)
+        val previousAssistant = assistant?.let { AssistantShortcutStore.read(c) }
         fun rollback() {
+            previousAssistant?.let { runCatching { AssistantShortcutStore.write(c, it) } }
             previousClock?.let { runCatching { LockscreenClockStore.write(c, it) } }
             previous?.let { runCatching { ToolboxThemeStore.write(c,it) } }
             previousCluster?.let { runCatching { StatusBarClusterStore.write(c,it) } }
@@ -39,8 +44,12 @@ internal object BackupStorage {
             if(theme!=null && !ToolboxThemeStore.write(c,theme)) return false
             if(cluster!=null && !StatusBarClusterStore.write(c,cluster)){rollback();return false}
             if (clock != null && !LockscreenClockStore.write(c, clock)) { rollback(); return false }
+            if (assistant != null && !AssistantShortcutStore.write(c, assistant)) { rollback(); return false }
             if(!write(c,result) || !ConfigStore.write(c,next)){rollback();return false}
         }catch(e:RuntimeException){rollback();throw e}
+        if (assistant != null && needsOmniSettings(assistant)) {
+            runCatching { AssistantShortcutStore.syncOmniFlags(c) }
+        }
         if (replace && backup.dualWallpaper != null) {
             backup.dualToApply(mode,DualWallpaperStore.read(c))?.let { DualWallpaperStore.write(c,it) }
         }
