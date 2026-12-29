@@ -1,8 +1,8 @@
 # MAGA — Make Android Great Again
 
-面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.5.0 (8)`。
+面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.6.1 (10)`。
 
-本版在 `1.4.0` 基础上新增 **「无障碍状态隐匿」** 模块（纯 `system_server` 服务端隐匿，无需在 LSPosed 中勾选目标银行/金融应用即可零注入屏蔽普通无障碍、GKD 等 `UiAutomation` 标志、已安装第三方无障碍服务及 `Settings.Secure` 无障碍键值），并在 **「默认助理与识屏唤醒」** 中新增可逆的 **「一键精简超级小爱后台」** 开关（开启前自动保存基线快照，一键限制超级小爱与语音唤醒引擎后台并顺手护航当前默认数字助理自启与白名单，关闭即按快照原样还原）。现已覆盖桌面分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面增强、小白条优化、默认助理与识屏唤醒、通知优先级修复、状态栏信号电量合体、工具箱配色统一与无障碍状态隐匿十大功能。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
+本版在 `1.5.0` 基础上对 **「无障碍状态隐匿」** 进行 Android 17 ART 防内联与三层纵深加固（新增 `IAccessibilityManager$Stub.onTransact` 外层 Binder 拦截、`AccessibilityUserState` / `UiAutomationManager` 内层兜底、`XposedBridge.deoptimizeMethod` 全链路去优化，以及 `AccessibilityWindowManager` / `PackageManager` / `SettingsProvider` 全通道补齐），并新增 **「VPN 状态隐匿」** 模块（纯 `system_server` 服务端屏蔽 `ConnectivityService` / `VpnManagerService` VPN 标志，零进程注入）。现已覆盖桌面分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面增强、小白条优化、默认助理与识屏唤醒、通知优先级修复、状态栏信号电量合体、工具箱配色统一、无障碍状态隐匿与 VPN 状态隐匿十一大功能。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
 
 - **主模块**：Android 14（API 34）及以上，LSPosed API 82+（兼容 LSPosed 1.9 / 1.10 与 2.x，不依赖已废弃的 `xposedsharedprefs`）。
 - **平板桌面增强**：另需 ARM64、Android 15（API 35）及以上、KernelSU 和支持 API 3 的 Zygisk Next。配套模块针对 HyperOS 4 Pad 的系统桌面 `com.miui.home` 版本 `801030343`，不作为其他功能的前置条件。
@@ -29,7 +29,8 @@
 | 工具箱配色统一 | `com.miui.securitycenter` | 统一视频工具箱、游戏工具箱与侧边栏材质（深色磨砂 / 液态毛玻璃）。 |
 | 状态栏信号电量合体 | `com.android.systemui` | 将双卡蜂窝信号、网络制式/Wi-Fi 与环形电量合并为一枚紧凑图标，覆盖主状态栏、锁屏与控制中心。 |
 | 默认助理与识屏唤醒 | `android` | 拦截电源键 0.5 秒长按、小白条长按与双击手势，改唤默认数字助理（如 Gemini）或 Google 圈选搜索，自动修复国行 `voice_interaction_service` 漂移，并提供可逆的一键超级小爱后台精简与默认助理护航。 |
-| 无障碍状态隐匿 | `android` | 纯系统框架服务端按应用屏蔽无障碍服务、`UiAutomation` 标志、已安装第三方无障碍服务及 `Settings.Secure` 无障碍键值，无需向目标应用注入代码。 |
+| 无障碍状态隐匿 | `android` | 纯系统框架服务端按应用屏蔽无障碍服务、`UiAutomation` 标志、窗口连接、包查询与 `Settings.Secure` 无障碍键值，并针对 Android 17 ART 内联提供三层防线与 `deoptimizeMethod` 加固。 |
+| VPN 状态隐匿 | `android` | 纯系统框架服务端按应用屏蔽 `ConnectivityService` / `VpnManagerService` 中的 `TRANSPORT_VPN` 与活跃 VPN 状态查询，无需向目标应用注入代码。 |
 | 模块自检 | `io.maga.hyperos` | 检测 MAGA 自身的 LSPosed 激活状态。 |
 
 ### 桌面分页模糊
@@ -98,8 +99,17 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 面向需要同时使用无障碍/自动化工具（如 GKD、截屏助手）与严苛检测无障碍状态的银行/金融应用的场景，默认关闭，须按需勾选目标应用：
 
 - **纯 `system_server` 服务端隐匿（零进程注入）**：仅复用 `android`（系统框架）作用域，**无需在 LSPosed 中勾选目标银行应用或设置存储**，不在目标应用进程内注入任何代码，避免触发银行反注入检测。
-- **全通道覆盖**：在 `AccessibilityManagerService` 与 `ContentProvider$Transport`（`SettingsProvider`）层按调用方 UID 屏蔽普通无障碍服务、`UiAutomation` 活跃标志（`STATE_FLAG_ACCESSIBILITY_ENABLED`）、快捷入口与状态变更推送，并将目标应用读取的 `Settings.Secure`（`accessibility_enabled`、`enabled_accessibility_services`、`touch_exploration_enabled`）伪装为关闭状态且绕过全局代际缓存；可选同时隐藏已安装的第三方无障碍服务列表。
+- **全通道覆盖与 Android 17 三层防线**：
+  - 在 `AccessibilityManagerService`、`AccessibilityWindowManager`、`PackageManager/ComputerEngine` 与 `ContentProvider$Transport`（`SettingsProvider`）按调用方 UID 屏蔽无障碍服务、`UiAutomation` 标志、窗口访问连接、第三方无障碍服务查询、事件分发与快捷入口，并将 `Settings.Secure` 中的无障碍相关键值（含 `accessibility_enabled`、`enabled_accessibility_services`、`touch_exploration_enabled`、`com.xiaomi.aicr.ACCESSIBILITY_STATUS` 等）伪装为关闭状态且绕过全局代际缓存。
+  - 针对 Android 17 ART 运行时 JIT 内联可能绕过单点 Hook 的问题，对全部关键方法及上游调用者启用 `XposedBridge.deoptimizeMethod`，并为 `getEnabledAccessibilityServiceList` 与 `addClient` 建立外层 `IAccessibilityManager$Stub.onTransact` + 中层 `AMS` + 内层 `AccessibilityUserState` / `UiAutomationManager` 三层独立兜底。
 - **实时回执与便捷管理**：面板内置系统框架回执、实时拦截计数、应用搜索与勾选列表及「强停已勾选应用使其立即生效」快捷按钮；仅对选中应用隐藏，不影响无障碍工具在其他应用正常使用。
+
+### VPN 状态隐匿
+
+面向需要在开启传统系统 VPN（`VpnService` / `tun0`）时对指定应用屏蔽系统层 VPN 状态查询的场景，默认关闭，须按需勾选目标应用：
+
+- **纯 `system_server` 服务端隐匿（零进程注入）**：仅复用 `android`（系统框架）作用域，拦截 `ConnectivityService` 与 `VpnManagerService`，按调用方 UID 清除 `NetworkCapabilities` 中的 `TRANSPORT_VPN` 并补回 `NET_CAPABILITY_NOT_VPN`、隐藏底层 VPN 网络与连接信息，且不干扰实际网络路由。
+- **能力边界提示**：对于直接读取底层 `/proc/net/dev`、`/proc/net/route` 或 `netlink` 枚举 `tun0` 虚拟网卡的深度检测应用，建议搭配无 `tun0` 的内核级透明代理模块 [HyperTProxy](https://github.com/DeaAnchora/HyperTProxy) 使用。
 
 ## 安装与使用
 
@@ -109,7 +119,7 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 ### 主模块（LSPosed）
 
-1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.5.0-release.apk`。
+1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.6.1-release.apk`。
 2. 在 LSPosed 中启用 **MAGA**，勾选上表所列推荐作用域，重启设备。
 3. 在「模块」页检查激活状态与权限。需要写入系统设置时，可通过 Root 授权，或执行 `adb shell pm grant io.maga.hyperos android.permission.WRITE_SECURE_SETTINGS`。
 4. 进入相应功能页启用所需选项。若分页模糊未收到滑动信号，可在页面内开启滑动信号、重启小米壁纸并检查回执。通知功能开启后，请重新进入系统通知设置页。
@@ -122,9 +132,9 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 ## 配置与备份
 
-「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸分页模糊配置，`dualWallpaper` 保存横竖屏壁纸参数（不含图片文件），`lockscreenClock` 保存平板锁屏时钟偏移配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表，`toolboxTheme` 保存工具箱材质模式与普通侧边栏同步开关，`statusBarCluster` 保存状态栏合体的开关、样式和调节参数，`assistantShortcut` 保存默认助理与识屏唤醒及小爱后台精简开关，`accessibilityHide` 保存无障碍状态隐匿开关、策略与目标应用名单。
+「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸分页模糊配置，`dualWallpaper` 保存横竖屏壁纸参数（不含图片文件），`lockscreenClock` 保存平板锁屏时钟偏移配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表，`toolboxTheme` 保存工具箱材质模式与普通侧边栏同步开关，`statusBarCluster` 保存状态栏合体的开关、样式和调节参数，`assistantShortcut` 保存默认助理与识屏唤醒及小爱后台精简开关，`accessibilityHide` 保存无障碍状态隐匿开关、策略与目标应用名单，`vpnHide` 保存 VPN 状态隐匿开关与目标应用名单。
 
-- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，合并置顶应用与无障碍隐匿应用名单。横竖屏壁纸参数、锁屏时钟位置、工具箱、状态栏合体与默认助理配置仅在「覆盖」且备份包含对应段时更新；缺少对应段时保留本地配置（覆盖导入横竖屏壁纸参数时会保留本地已导入的图片版本）。
+- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，合并置顶应用、无障碍隐匿与 VPN 隐匿应用名单。横竖屏壁纸参数、锁屏时钟位置、工具箱、状态栏合体与默认助理配置仅在「覆盖」且备份包含对应段时更新；缺少对应段时保留本地配置（覆盖导入横竖屏壁纸参数时会保留本地已导入的图片版本）。
 - 旧版 `HyperBarOpt` 备份支持封装格式和裸配置，不替换壁纸与通知配置。
 - 备份不包含系统通知渠道对象。导入不会批量改写渠道重要程度。
 
@@ -140,10 +150,11 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 | `Settings.Global`：`maga_statusbar_cluster` | 状态栏合体配置（JSON） |
 | `Settings.Global`：`maga_assistant_shortcut` | 默认助理与识屏唤醒配置（JSON） |
 | `Settings.Global`：`maga_a11y_hide_config` | 无障碍状态隐匿开关、策略与目标应用名单（JSON） |
+| `Settings.Global`：`maga_vpn_hide_config` | VPN 状态隐匿开关与目标应用名单（JSON） |
 
 ## 工程结构与构建
 
-主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`dualwallpaper/`、`lockclock/`、`home/`、`notif/`、`toolbox/`、`statusbar/`、`assistant/`、`a11yhide/` 分别实现壁纸分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面、通知、工具箱配色统一、状态栏信号电量合体、默认助理与识屏唤醒及无障碍状态隐匿；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
+主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`dualwallpaper/`、`lockclock/`、`home/`、`notif/`、`toolbox/`、`statusbar/`、`assistant/`、`a11yhide/`、`vpnhide/` 分别实现壁纸分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面、通知、工具箱配色统一、状态栏信号电量合体、默认助理与识屏唤醒、无障碍状态隐匿及 VPN 状态隐匿；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
 
 ### APK 与单元测试
 

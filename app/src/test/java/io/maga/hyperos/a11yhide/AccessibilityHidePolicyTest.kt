@@ -62,6 +62,50 @@ class AccessibilityHidePolicyTest {
         assertEquals(0, (maskedNeg and 0xFFFFFFFFL).toInt())
     }
 
+    @Test fun needsAddClientMaskDetectsHiddenStateAndNonZeroEventsOnly() {
+        // Zero and already-masked results with only preserved bits (bit 2, bit 12, bit 15, bit 31) need no masking.
+        assertFalse(AccessibilityHidePolicy.needsAddClientMask(0L))
+        val preservedState = AccessibilityHidePolicy.STATE_FLAG_HIGH_TEXT_CONTRAST_ENABLED or
+            AccessibilityHidePolicy.STATE_FLAG_AUDIO_DESCRIPTION_BY_DEFAULT_ENABLED or
+            (1 shl 15)
+        val preservedOnly = preservedState.toLong() shl 32
+        assertFalse(AccessibilityHidePolicy.needsAddClientMask(preservedOnly))
+
+        val signBitOnly = (1 shl 31).toLong() shl 32
+        assertFalse(AccessibilityHidePolicy.needsAddClientMask(signBitOnly))
+        val signAndPreserved = ((1 shl 31) or preservedState).toLong() shl 32
+        assertFalse(AccessibilityHidePolicy.needsAddClientMask(signAndPreserved))
+
+        // Every hidden upper state bit (0, 1, 3..11) triggers masking even when low event bits are zero.
+        for (bit in listOf(0, 1, 3, 4, 5, 6, 7, 8, 9, 10, 11)) {
+            val raw = (1 shl bit).toLong() shl 32
+            assertTrue("Upper bit $bit should require masking", AccessibilityHidePolicy.needsAddClientMask(raw))
+            val masked = AccessibilityHidePolicy.maskAddClientResult(raw)
+            assertFalse("Masked result for bit $bit should not require re-masking", AccessibilityHidePolicy.needsAddClientMask(masked))
+        }
+
+        // Non-zero low 32-bit relevantEventTypes triggers masking even when upper state bits are clean.
+        for (events in listOf(1L, 0x00000020L, 0x7FFFFFFFL, 0x80000000L, 0xFFFFFFFFL)) {
+            val rawCleanUpper = preservedOnly or events
+            assertTrue("Non-zero events 0x${java.lang.Long.toHexString(events)} should require masking", AccessibilityHidePolicy.needsAddClientMask(rawCleanUpper))
+            val masked = AccessibilityHidePolicy.maskAddClientResult(rawCleanUpper)
+            assertEquals(preservedOnly, masked)
+            assertFalse(AccessibilityHidePolicy.needsAddClientMask(masked))
+        }
+
+        // Bit 31 sign bit combined with hidden bit or non-zero events triggers masking and preserves bit 31.
+        val rawSignAndHidden = (((1 shl 31) or AccessibilityHidePolicy.STATE_FLAG_ACCESSIBILITY_ENABLED).toLong() shl 32) or 0xFFFFFFFFL
+        assertTrue(AccessibilityHidePolicy.needsAddClientMask(rawSignAndHidden))
+        val maskedSign = AccessibilityHidePolicy.maskAddClientResult(rawSignAndHidden)
+        assertEquals(signBitOnly, maskedSign)
+        assertFalse(AccessibilityHidePolicy.needsAddClientMask(maskedSign))
+
+        val rawSignAndEvents = signBitOnly or 1L
+        assertTrue(AccessibilityHidePolicy.needsAddClientMask(rawSignAndEvents))
+        assertEquals(signBitOnly, AccessibilityHidePolicy.maskAddClientResult(rawSignAndEvents))
+        assertFalse(AccessibilityHidePolicy.needsAddClientMask(AccessibilityHidePolicy.maskAddClientResult(rawSignAndEvents)))
+    }
+
     @Test fun shouldHideUidProtectsSystemAndPrivilegedUidsAcrossUsers() {
         // Privileged primary-user UIDs must never be hidden.
         for (uid in listOf(-1, 0, 1000, 1001, 1002, 2000, 9999)) {
@@ -145,12 +189,102 @@ class AccessibilityHidePolicyTest {
         )
     }
 
-    @Test fun fakeSecureValuesMatchExpectedThreeKeys() {
-        assertEquals("0", AccessibilityHidePolicy.fakeSecureValue("accessibility_enabled"))
-        assertEquals("", AccessibilityHidePolicy.fakeSecureValue("enabled_accessibility_services"))
-        assertEquals("0", AccessibilityHidePolicy.fakeSecureValue("touch_exploration_enabled"))
+    @Test fun fakeSecureValuesMatchAllNineKeys() {
+        val expected = mapOf(
+            "accessibility_enabled" to "0",
+            "enabled_accessibility_services" to "",
+            "touch_exploration_enabled" to "0",
+            "touch_exploration_granted_accessibility_services" to "",
+            "accessibility_button_targets" to "",
+            "accessibility_shortcut_target_service" to "",
+            "accessibility_qs_targets" to "",
+            "notified_non_accessibility_category_services" to "",
+            "com.xiaomi.aicr.ACCESSIBILITY_STATUS" to "0",
+        )
+        assertEquals(expected, AccessibilityHidePolicy.HIDDEN_SECURE_SETTINGS)
+        for ((key, fake) in expected) {
+            assertEquals("Unexpected fake value for $key", fake, AccessibilityHidePolicy.fakeSecureValue(key))
+        }
         assertNull(AccessibilityHidePolicy.fakeSecureValue("android_id"))
         assertNull(AccessibilityHidePolicy.fakeSecureValue(""))
         assertNull(AccessibilityHidePolicy.fakeSecureValue(null))
+    }
+
+    @Test fun listSecureResultKeysAndEntrySanitization() {
+        assertTrue(AccessibilityHidePolicy.LIST_SECURE_RESULT_KEYS.contains("result_settings_list"))
+        assertTrue(AccessibilityHidePolicy.LIST_SECURE_RESULT_KEYS.contains("_result_list"))
+
+        assertEquals(
+            "accessibility_enabled=0",
+            AccessibilityHidePolicy.sanitizeListSecureEntry("accessibility_enabled=1"),
+        )
+        assertEquals(
+            "enabled_accessibility_services=",
+            AccessibilityHidePolicy.sanitizeListSecureEntry("enabled_accessibility_services=li.songe.gkd/.a11y.A11yService"),
+        )
+        assertEquals(
+            "notified_non_accessibility_category_services=",
+            AccessibilityHidePolicy.sanitizeListSecureEntry("notified_non_accessibility_category_services=com.foo/.Bar"),
+        )
+        assertEquals(
+            "com.xiaomi.aicr.ACCESSIBILITY_STATUS=0",
+            AccessibilityHidePolicy.sanitizeListSecureEntry("com.xiaomi.aicr.ACCESSIBILITY_STATUS=1"),
+        )
+        // Non-hidden keys and malformed lines remain untouched.
+        assertEquals(
+            "android_id=deadbeef",
+            AccessibilityHidePolicy.sanitizeListSecureEntry("android_id=deadbeef"),
+        )
+        assertEquals(
+            "accessibility_enabled",
+            AccessibilityHidePolicy.sanitizeListSecureEntry("accessibility_enabled"),
+        )
+        assertEquals("=1", AccessibilityHidePolicy.sanitizeListSecureEntry("=1"))
+    }
+
+    @Test fun extractQueriedSettingKeyHandlesPlaceholdersAndLiterals() {
+        assertEquals(
+            "enabled_accessibility_services",
+            AccessibilityHidePolicy.extractQueriedSettingKey("name=?", arrayOf("enabled_accessibility_services")),
+        )
+        assertEquals(
+            "accessibility_enabled",
+            AccessibilityHidePolicy.extractQueriedSettingKey("name = ?", arrayOf("accessibility_enabled")),
+        )
+        assertEquals(
+            "touch_exploration_enabled",
+            AccessibilityHidePolicy.extractQueriedSettingKey("(name=?)", arrayOf("touch_exploration_enabled")),
+        )
+        assertEquals(
+            "accessibility_qs_targets",
+            AccessibilityHidePolicy.extractQueriedSettingKey("(( NAME = ? ))", arrayOf("accessibility_qs_targets")),
+        )
+        assertEquals(
+            "accessibility_enabled",
+            AccessibilityHidePolicy.extractQueriedSettingKey("name='accessibility_enabled'", null),
+        )
+        assertEquals(
+            "accessibility_enabled",
+            AccessibilityHidePolicy.extractQueriedSettingKey("name=\"accessibility_enabled\"", null),
+        )
+        assertEquals(
+            "com.xiaomi.aicr.ACCESSIBILITY_STATUS",
+            AccessibilityHidePolicy.extractQueriedSettingKey("(name = 'com.xiaomi.aicr.ACCESSIBILITY_STATUS')", emptyArray()),
+        )
+
+        // Multi-clause, unsupported operators, blank, or mismatched selectionArgs return null.
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey(null, arrayOf("accessibility_enabled")))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("", arrayOf("accessibility_enabled")))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("   ", arrayOf("accessibility_enabled")))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("name=?", null))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("name=?", emptyArray()))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("name=?", arrayOf("")))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("name=?", arrayOf<String?>(null)))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("name=?", arrayOf("a", "b")))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("name=? AND value=?", arrayOf("accessibility_enabled", "1")))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("(name=?) OR (name=?)", arrayOf("a", "b")))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("name LIKE ?", arrayOf("%accessibility%")))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("value=?", arrayOf("1")))
+        assertNull(AccessibilityHidePolicy.extractQueriedSettingKey("name=''", null))
     }
 }

@@ -11,12 +11,34 @@ object AccessibilityHidePolicy {
     const val KEY_ACCESSIBILITY_ENABLED = "accessibility_enabled"
     const val KEY_ENABLED_ACCESSIBILITY_SERVICES = "enabled_accessibility_services"
     const val KEY_TOUCH_EXPLORATION_ENABLED = "touch_exploration_enabled"
+    const val KEY_TOUCH_EXPLORATION_GRANTED_SERVICES = "touch_exploration_granted_accessibility_services"
+    const val KEY_ACCESSIBILITY_BUTTON_TARGETS = "accessibility_button_targets"
+    const val KEY_ACCESSIBILITY_SHORTCUT_TARGET_SERVICE = "accessibility_shortcut_target_service"
+    const val KEY_ACCESSIBILITY_QS_TARGETS = "accessibility_qs_targets"
+    const val KEY_NOTIFIED_NON_A11Y_CATEGORY_SERVICES = "notified_non_accessibility_category_services"
+    const val KEY_XIAOMI_AICR_ACCESSIBILITY_STATUS = "com.xiaomi.aicr.ACCESSIBILITY_STATUS"
 
     val HIDDEN_SECURE_SETTINGS: Map<String, String> = mapOf(
         KEY_ACCESSIBILITY_ENABLED to "0",
         KEY_ENABLED_ACCESSIBILITY_SERVICES to "",
         KEY_TOUCH_EXPLORATION_ENABLED to "0",
+        KEY_TOUCH_EXPLORATION_GRANTED_SERVICES to "",
+        KEY_ACCESSIBILITY_BUTTON_TARGETS to "",
+        KEY_ACCESSIBILITY_SHORTCUT_TARGET_SERVICE to "",
+        KEY_ACCESSIBILITY_QS_TARGETS to "",
+        KEY_NOTIFIED_NON_A11Y_CATEGORY_SERVICES to "",
+        KEY_XIAOMI_AICR_ACCESSIBILITY_STATUS to "0",
     )
+
+    // Android 17 SettingsProvider uses "result_settings_list"; keep "_result_list" for older builds.
+    val LIST_SECURE_RESULT_KEYS: List<String> = listOf(
+        "result_settings_list",
+        "_result_list",
+    )
+
+    private val NAME_PLACEHOLDER_REGEX = Regex("(?i)^name\\s*=\\s*\\?$")
+    private val NAME_SINGLE_QUOTE_REGEX = Regex("(?i)^name\\s*=\\s*'([^']+)'$")
+    private val NAME_DOUBLE_QUOTE_REGEX = Regex("(?i)^name\\s*=\\s*\"([^\"]+)\"$")
 
     // android.view.accessibility.AccessibilityManager.STATE_FLAG_* constants
     const val STATE_FLAG_ACCESSIBILITY_ENABLED = 1 shl 0
@@ -45,6 +67,8 @@ object AccessibilityHidePolicy {
         // Low 32 bits (relevantEventTypes) are zeroed so the client skips event dispatch.
         return maskedState.toLong() shl 32
     }
+
+    fun needsAddClientMask(rawResult: Long): Boolean = maskAddClientResult(rawResult) != rawResult
 
     /**
      * Never hide from system/privileged UIDs (root=0, system=1000, phone=1001, shell=2000, etc.)
@@ -102,6 +126,64 @@ object AccessibilityHidePolicy {
 
     fun fakeSecureValue(key: String?): String? =
         if (key == null) null else HIDDEN_SECURE_SETTINGS[key]
+
+    fun sanitizeListSecureEntry(entry: String): String {
+        val eq = entry.indexOf('=')
+        if (eq <= 0) return entry
+        val key = entry.substring(0, eq)
+        val fake = fakeSecureValue(key) ?: return entry
+        return "$key=$fake"
+    }
+
+    /**
+     * Extracts the target setting name from simple single-key SQL selections such as
+     * `name=?`, `(name = ?)`, `name='accessibility_enabled'`, or `name="accessibility_enabled"`.
+     * Returns null for complex/multi-clause predicates or mismatched selection arguments.
+     */
+    fun extractQueriedSettingKey(selection: String?, selectionArgs: Array<out String?>?): String? {
+        if (selection.isNullOrBlank()) return null
+        val normalized = stripWrappingParens(selection)
+        if (normalized.isEmpty()) return null
+
+        if (NAME_PLACEHOLDER_REGEX.matches(normalized)) {
+            if (selectionArgs == null || selectionArgs.size != 1) return null
+            return selectionArgs[0]?.takeIf { it.isNotEmpty() }
+        }
+        NAME_SINGLE_QUOTE_REGEX.matchEntire(normalized)?.let { match ->
+            return match.groupValues[1].takeIf { it.isNotEmpty() }
+        }
+        NAME_DOUBLE_QUOTE_REGEX.matchEntire(normalized)?.let { match ->
+            return match.groupValues[1].takeIf { it.isNotEmpty() }
+        }
+        return null
+    }
+
+    private fun stripWrappingParens(raw: String): String {
+        var current = raw.trim()
+        while (current.length >= 2 && current.first() == '(' && current.last() == ')') {
+            var depth = 0
+            var wrapsAll = true
+            for (i in 0 until current.length) {
+                when (current[i]) {
+                    '(' -> depth++
+                    ')' -> {
+                        depth--
+                        if (depth == 0 && i < current.length - 1) {
+                            wrapsAll = false
+                            break
+                        }
+                        if (depth < 0) {
+                            wrapsAll = false
+                            break
+                        }
+                    }
+                }
+            }
+            if (!wrapsAll || depth != 0) break
+            current = current.substring(1, current.length - 1).trim()
+        }
+        return current
+    }
 
     private fun extractSettingsPath(uriString: String?): String? {
         if (uriString.isNullOrBlank()) return null

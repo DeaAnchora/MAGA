@@ -214,6 +214,46 @@ class MagaConfigBackupTest {
         reject { it.put("accessibilityHide", config.toJson().put("packages", org.json.JSONArray().put("bad pkg"))) }
         reject { it.put("accessibilityHide", config.toJson().apply { remove("debug") }) }
     }
+    @Test fun vpnHideRoundTripMergeAndLegacy() {
+        val incoming = io.maga.hyperos.vpnhide.VpnHideConfig(
+            enabled = true,
+            packages = setOf("com.emiratesnbd.android", "com.bank.b"),
+            debug = true,
+        )
+        val local = io.maga.hyperos.vpnhide.VpnHideConfig(
+            enabled = false,
+            packages = setOf("com.bank.a", "com.emiratesnbd.android"),
+            debug = false,
+        )
+        val parsed = MagaConfigBackup.parse(MagaConfigBackup.encode(bar, page, n, "1", 10L, vpnHide = incoming))
+        assertEquals(incoming.normalized(), parsed.vpnHide)
+        assertTrue(parsed.description().contains(incoming.summaryText()))
+        assertEquals(
+            incoming.normalized(),
+            parsed.vpnHideToApply(ConfigBackup.ImportMode.REPLACE, local),
+        )
+        // MERGE_KEEP_LOCAL preserves local scalar switches and unions packages.
+        assertEquals(
+            local.copy(packages = setOf("com.bank.a", "com.bank.b", "com.emiratesnbd.android")).normalized(),
+            parsed.vpnHideToApply(ConfigBackup.ImportMode.MERGE_KEEP_LOCAL, local),
+        )
+        // Legacy backups without vpnHide keep local config unchanged.
+        assertNull(MagaConfigBackup.parse(file()).vpnHide)
+        assertNull(MagaConfigBackup.parse(file()).vpnHideToApply(ConfigBackup.ImportMode.REPLACE, local))
+        assertNull(MagaConfigBackup.parse(bar.toJson()).vpnHide)
+    }
+    @Test fun rejectsInvalidVpnHideSection() {
+        val config = io.maga.hyperos.vpnhide.VpnHideConfig.DEFAULT
+        reject { it.put("vpnHide", JSONObject.NULL) }
+        reject { it.put("vpnHide", config.toJson().put("enabled", "true")) }
+        reject { it.put("vpnHide", config.toJson().put("debug", "false")) }
+        reject { it.put("vpnHide", config.toJson().put("packages", "com.emiratesnbd.android")) }
+        reject { it.put("vpnHide", config.toJson().put("packages", org.json.JSONArray().put("io.maga.hyperos"))) }
+        reject { it.put("vpnHide", config.toJson().put("packages", org.json.JSONArray().put("android"))) }
+        reject { it.put("vpnHide", config.toJson().put("packages", org.json.JSONArray().put("com.android.vpndialogs"))) }
+        reject { it.put("vpnHide", config.toJson().put("packages", org.json.JSONArray().put("bad pkg"))) }
+        reject { it.put("vpnHide", config.toJson().apply { remove("debug") }) }
+    }
     private fun file()=MagaConfigBackup.encode(bar,page,n,"1.0.0",123L)
     private fun reject(change:(JSONObject)->Unit){val obj=JSONObject(file());change(obj);assertThrows(IllegalArgumentException::class.java){MagaConfigBackup.parse(obj.toString())}}
     @Test fun allSectionsRoundTrip(){val parsed=MagaConfigBackup.parse("\uFEFF"+file());assertEquals(page,parsed.page);assertEquals(n,parsed.notifications);assertEquals(bar.toJson(),parsed.config().toJson());assertEquals(123L,parsed.exportedAt())}

@@ -28,6 +28,7 @@ public final class MagaHookEntry implements IXposedHookLoadPackage {
                 attach("pageblur-wm", () -> new PageBlurFrameworkHooks(cl));
                 attach("assistant-shortcut", () -> new io.maga.hyperos.assistant.AssistantShortcutHooks(cl));
                 attach("a11y-hide", () -> new io.maga.hyperos.a11yhide.AccessibilityHideHooks(cl));
+                attach("vpn-hide", () -> new io.maga.hyperos.vpnhide.VpnHideHooks(cl));
             }
             case "io.maga.hyperos" -> attach("self",()->XposedBridge.hookMethod(Reflect.method(cl.loadClass("io.maga.hyperos.core.MagaModuleProbe"),"isSelfHooked"),XC_MethodReplacement.returnConstant(true)));
             case "com.android.systemui" -> {

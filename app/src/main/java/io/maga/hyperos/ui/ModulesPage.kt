@@ -207,6 +207,15 @@ internal class ModulesPage(
                 }
                 Live(status, hide.summaryText())
             }.getOrNull(),
+            FeatureRegistry.VPN_HIDE to runCatching {
+                val vpn = io.maga.hyperos.vpnhide.VpnHideStore.read(context)
+                val status = when {
+                    vpn.isActive() -> Status.ON
+                    vpn.enabled -> Status.PARTIAL
+                    else -> Status.OFF
+                }
+                Live(status, vpn.summaryText())
+            }.getOrNull(),
         ))
     }
 

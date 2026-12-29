@@ -8,7 +8,7 @@ class FeatureRegistryTest {
     private val defaults = FeatureRegistry.features
 
     @Test fun registersOnlyRealModulesWithIconsAndScopes() {
-        assertEquals(listOf("wallpaper_blur", "dual_wallpaper", "lockscreen_clock", "tablet_home", "toolbox_theme", "hyper_bar", "assistant_shortcut", "notif_priority", "statusbar_cluster", "a11y_hide"), defaults.map { it.id })
+        assertEquals(listOf("wallpaper_blur", "dual_wallpaper", "lockscreen_clock", "tablet_home", "toolbox_theme", "hyper_bar", "assistant_shortcut", "notif_priority", "statusbar_cluster", "a11y_hide", "vpn_hide"), defaults.map { it.id })
         assertTrue(defaults.all { it.iconRes != 0 && it.scopes.isNotEmpty() })
     }
 
@@ -75,11 +75,22 @@ class FeatureRegistryTest {
         }
     }
     @Test fun a11yHideSearchAndScope() {
-        for (query in listOf("无障碍", "隐匿", "银行", "a11y", "accessibility", "UiAutomation", "GKD", "防检测", "系统与隐私")) {
+        for (query in listOf("无障碍", "a11y", "accessibility", "UiAutomation", "GKD")) {
             val entry = matches(query).single()
             assertEquals(FeatureRegistry.A11Y_HIDE, entry.id)
             assertEquals(FeatureCategory.SYSTEM_PRIVACY, entry.category)
             assertEquals(listOf("android"), entry.scopes)
+        }
+    }
+    @Test fun vpnHideSearchAndScope() {
+        for (query in listOf("VPN", "代理", "tun0", "Clash", "ConnectivityManager")) {
+            val entry = matches(query).single()
+            assertEquals(FeatureRegistry.VPN_HIDE, entry.id)
+            assertEquals(FeatureCategory.SYSTEM_PRIVACY, entry.category)
+            assertEquals(listOf("android"), entry.scopes)
+        }
+        for (shared in listOf("隐匿", "银行", "防检测", "系统与隐私")) {
+            assertEquals(listOf(FeatureRegistry.A11Y_HIDE, FeatureRegistry.VPN_HIDE), matches(shared).map { it.id })
         }
     }
     private fun matches(query: String) = FeatureRegistry.filterAndGroup(defaults, query).flatMap { it.features }

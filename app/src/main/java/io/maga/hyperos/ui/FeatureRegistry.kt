@@ -34,6 +34,7 @@ object FeatureRegistry {
     const val NOTIF_PRIORITY = "notif_priority"
     const val STATUSBAR_CLUSTER = "statusbar_cluster"
     const val A11Y_HIDE = "a11y_hide"
+    const val VPN_HIDE = "vpn_hide"
 
     val features = listOf(
         FeatureDescriptor(WALLPAPER_BLUR, FeatureCategory.DESKTOP_VISUAL, "桌面分页模糊",
@@ -68,6 +69,10 @@ object FeatureRegistry {
             "在系统框架层向指定应用隐藏无障碍与 UiAutomation 状态",
             listOf("无障碍", "隐匿", "银行", "a11y", "accessibility", "UiAutomation", "GKD", "防检测", "系统框架"),
             listOf("android"), R.drawable.ic_mod_a11y_hide),
+        FeatureDescriptor(VPN_HIDE, FeatureCategory.SYSTEM_PRIVACY, "VPN 状态隐匿",
+            "在系统框架层向指定应用隐藏 VPN 与 tun0 网络状态",
+            listOf("VPN", "代理", "隐匿", "tun0", "Clash", "ConnectivityManager", "银行", "防检测", "系统框架"),
+            listOf("android"), R.drawable.ic_mod_vpn_hide),
     )
 
     fun byId(id: String?) = features.firstOrNull { it.id == id }

@@ -433,12 +433,16 @@ internal class AccessibilityHidePanel(private val host: Activity, private val ui
                 hookNote.text = "未收到系统框架回执，请确认 LSPosed 已勾选「系统框架（android）」并重启生效"
             } else {
                 val amsReady = b.getBoolean("amsReady", false)
+                val awmReady = b.getBoolean("awmReady", false)
                 val settingsReady = b.getBoolean("settingsReady", false)
-                val bothReady = amsReady && settingsReady
-                ui.setPill(statusPill, if (bothReady) "运行中" else "部分就绪", if (bothReady) Tone.OK else Tone.WARN)
+                val pmReady = b.getBoolean("pmReady", false)
+                val allReady = amsReady && awmReady && settingsReady && pmReady
+                ui.setPill(statusPill, if (allReady) "运行中" else "部分就绪", if (allReady) Tone.OK else Tone.WARN)
 
                 val amsLabel = if (amsReady) "已就绪" else "未就绪"
+                val awmLabel = if (awmReady) "已就绪" else "未就绪"
                 val settingsLabel = if (settingsReady) "已就绪" else "未就绪"
+                val pmLabel = if (pmReady) "已就绪" else "未就绪"
                 val count = b.getInt("interceptCount", 0)
                 val lastPkg = b.getString("lastPackage").orEmpty()
                 val lastChannel = b.getString("lastChannel").orEmpty()
@@ -456,7 +460,7 @@ internal class AccessibilityHidePanel(private val host: Activity, private val ui
                     val suffix = if (detail.isNotEmpty()) "（$detail）" else ""
                     "累计隐匿拦截：$count 次\n最近拦截：$lastPkg$suffix"
                 }
-                hookNote.text = "无障碍服务钩子：$amsLabel · 系统设置钩子：$settingsLabel\n$lastLine"
+                hookNote.text = "无障碍服务：$amsLabel · 窗口隔离：$awmLabel\n系统设置：$settingsLabel · 包查询：$pmLabel\n$lastLine"
             }
             main.removeCallbacks(poll)
             main.postDelayed(poll, 3000L)
