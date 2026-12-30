@@ -7,6 +7,7 @@ import io.maga.hyperos.toolbox.ToolboxThemeStore.Config as Theme
 import io.maga.hyperos.a11yhide.AccessibilityHideConfig
 import io.maga.hyperos.assistant.AssistantShortcutConfig
 import io.maga.hyperos.dualwallpaper.DualWallpaperConfig
+import io.maga.hyperos.interconnect.InterconnectConfig
 import io.maga.hyperos.lockclock.LockscreenClockConfig
 import io.maga.hyperos.vpnhide.VpnHideConfig
 import org.json.JSONArray
@@ -18,11 +19,13 @@ object MagaConfigBackup {
         fun merge(local: Notifications) = local.copy(pins=local.pins+pins)
     }
     data class Snapshot(val bar:ConfigBackup.ParsedBackup,val page:Config?,val notifications:Notifications?,val toolboxTheme:Theme?=null,val statusBarCluster:StatusBarClusterConfig?=null,
-        val dualWallpaper:DualWallpaperConfig?=null, val lockscreenClock: LockscreenClockConfig? = null, val assistantShortcut: AssistantShortcutConfig? = null, val accessibilityHide: AccessibilityHideConfig? = null, val vpnHide: VpnHideConfig? = null) {
+        val dualWallpaper:DualWallpaperConfig?=null, val lockscreenClock: LockscreenClockConfig? = null, val assistantShortcut: AssistantShortcutConfig? = null, val accessibilityHide: AccessibilityHideConfig? = null, val vpnHide: VpnHideConfig? = null, val interconnect: InterconnectConfig? = null) {
         fun lockscreenClockToApply(mode: ConfigBackup.ImportMode) =
             lockscreenClock.takeIf { mode == ConfigBackup.ImportMode.REPLACE }
         fun assistantShortcutToApply(mode: ConfigBackup.ImportMode) =
             assistantShortcut.takeIf { mode == ConfigBackup.ImportMode.REPLACE }
+        fun interconnectToApply(mode: ConfigBackup.ImportMode) =
+            interconnect?.takeIf { mode == ConfigBackup.ImportMode.REPLACE }?.normalized()
         fun accessibilityHideToApply(mode: ConfigBackup.ImportMode, local: AccessibilityHideConfig) =
             accessibilityHide?.let { incoming ->
                 when (mode) {
@@ -57,9 +60,10 @@ object MagaConfigBackup {
             (lockscreenClock?.let { " · 锁屏时钟 ${it.summaryText()}" } ?: "") +
             (assistantShortcut?.let { " · 默认助理 ${it.summaryText()}" } ?: "") +
             (accessibilityHide?.let { " · 无障碍隐匿 ${it.summaryText()}" } ?: "") +
-            (vpnHide?.let { " · VPN 隐匿 ${it.summaryText()}" } ?: "")
+            (vpnHide?.let { " · VPN 隐匿 ${it.summaryText()}" } ?: "") +
+            (interconnect?.let { " · 跨区互联 ${it.summaryText()}" } ?: "")
     }
-    @JvmStatic fun encode(bar:ConfigModel,page:Config,n:Notifications,version:String,time:Long,theme:Theme?=null,cluster:StatusBarClusterConfig?=null,dualWallpaper:DualWallpaperConfig?=null, lockscreenClock: LockscreenClockConfig? = null, assistantShortcut: AssistantShortcutConfig? = null, accessibilityHide: AccessibilityHideConfig? = null, vpnHide: VpnHideConfig? = null):String {
+    @JvmStatic fun encode(bar:ConfigModel,page:Config,n:Notifications,version:String,time:Long,theme:Theme?=null,cluster:StatusBarClusterConfig?=null,dualWallpaper:DualWallpaperConfig?=null, lockscreenClock: LockscreenClockConfig? = null, assistantShortcut: AssistantShortcutConfig? = null, accessibilityHide: AccessibilityHideConfig? = null, vpnHide: VpnHideConfig? = null, interconnect: InterconnectConfig? = null):String {
         val json=JSONObject().put("format","MAGA").put("version",1)
             .put("pageBlur",JSONObject(page.values())).put("hyperBar",JSONObject(ConfigBackup.export(bar,version,time)))
             .apply { theme?.let { put("toolboxTheme",JSONObject().put("mode",it.mode()).put("normalSidebar",it.normalSidebar())) } }
@@ -68,6 +72,7 @@ object MagaConfigBackup {
             .apply { assistantShortcut?.let { put("assistantShortcut", it.toJson()) } }
             .apply { accessibilityHide?.let { put("accessibilityHide", it.toJson()) } }
             .apply { vpnHide?.let { put("vpnHide", it.toJson()) } }
+            .apply { interconnect?.let { put("interconnect", it.toJson()) } }
             .apply { dualWallpaper?.let { put("dualWallpaper",it.toBackupJson()) } }
             .put("notifPriority",JSONObject().put("pinEnabled",n.pinEnabled).put("importanceEnabled",n.importanceEnabled).put("pins",JSONArray(NotifPriorityStore.encode(n.pins)))).toString(2)
         require(json.toByteArray().size<=ConfigBackup.MAX_BACKUP_BYTES){"备份超过 2 MB"};return json
@@ -87,7 +92,8 @@ object MagaConfigBackup {
                  if (root.has("lockscreenClock")) LockscreenClockConfig.fromJsonStrict(root.getJSONObject("lockscreenClock")) else null,
                  if (root.has("assistantShortcut")) AssistantShortcutConfig.fromJsonStrict(root.getJSONObject("assistantShortcut")) else null,
                  if (root.has("accessibilityHide")) AccessibilityHideConfig.fromJsonStrict(root.getJSONObject("accessibilityHide")) else null,
-                 if (root.has("vpnHide")) VpnHideConfig.fromJsonStrict(root.getJSONObject("vpnHide")) else null)
+                 if (root.has("vpnHide")) VpnHideConfig.fromJsonStrict(root.getJSONObject("vpnHide")) else null,
+                 if (root.has("interconnect")) InterconnectConfig.fromJsonStrict(root.getJSONObject("interconnect")) else null)
         }catch(e:org.json.JSONException){throw IllegalArgumentException("备份缺少有效的配置段",e)}catch(e:ClassCastException){throw IllegalArgumentException("备份字段类型错误",e)}
     }
 }

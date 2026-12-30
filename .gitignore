@@ -1,4 +1,6 @@
 .gradle/
+.cxx/
+**/.cxx/
 local.properties
 **/build/
 dist/

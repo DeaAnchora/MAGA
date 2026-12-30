@@ -55,6 +55,7 @@ class MainActivity : AppCompatActivity() {
     private var assistantShortcut: io.maga.hyperos.assistant.AssistantShortcutPanel? = null
     private var a11yHide: io.maga.hyperos.a11yhide.AccessibilityHidePanel? = null
     private var vpnHide: io.maga.hyperos.vpnhide.VpnHidePanel? = null
+    private var interconnect: io.maga.hyperos.interconnect.InterconnectPanel? = null
     private lateinit var portraitPicker: ActivityResultLauncher<Array<String>>
     private lateinit var landscapePicker: ActivityResultLauncher<Array<String>>
     private fun dualPanel() = dual ?: DualWallpaperPanel(this,ui) { o ->
@@ -171,6 +172,7 @@ class MainActivity : AppCompatActivity() {
                 FeatureRegistry.ASSISTANT_SHORTCUT -> (assistantShortcut ?: io.maga.hyperos.assistant.AssistantShortcutPanel(this, ui).also { assistantShortcut = it }).view
                 FeatureRegistry.A11Y_HIDE -> (a11yHide ?: io.maga.hyperos.a11yhide.AccessibilityHidePanel(this, ui).also { a11yHide = it }).view
                 FeatureRegistry.VPN_HIDE -> (vpnHide ?: io.maga.hyperos.vpnhide.VpnHidePanel(this, ui).also { vpnHide = it }).view
+                FeatureRegistry.INTERCONNECT -> (interconnect ?: io.maga.hyperos.interconnect.InterconnectPanel(this, ui).also { interconnect = it }).view
                 FeatureRegistry.NOTIF_PRIORITY -> (notifications ?: NotificationPanel(this, ui).also { notifications = it }).view
                 else -> error("No detail page for ${current.id}")
             }
@@ -203,6 +205,7 @@ class MainActivity : AppCompatActivity() {
             FeatureRegistry.ASSISTANT_SHORTCUT -> assistantShortcut?.resume()
             FeatureRegistry.A11Y_HIDE -> a11yHide?.resume()
             FeatureRegistry.VPN_HIDE -> vpnHide?.resume()
+            FeatureRegistry.INTERCONNECT -> interconnect?.resume()
             FeatureRegistry.WALLPAPER_BLUR -> wallpaper?.onResume()
             FeatureRegistry.NOTIF_PRIORITY -> notifications?.resume()
         }
@@ -216,6 +219,7 @@ class MainActivity : AppCompatActivity() {
             FeatureRegistry.ASSISTANT_SHORTCUT -> assistantShortcut?.pause()
             FeatureRegistry.A11Y_HIDE -> a11yHide?.pause()
             FeatureRegistry.VPN_HIDE -> vpnHide?.pause()
+            FeatureRegistry.INTERCONNECT -> interconnect?.pause()
             FeatureRegistry.WALLPAPER_BLUR -> wallpaper?.onPause()
             FeatureRegistry.NOTIF_PRIORITY -> notifications?.pause()
         }
@@ -274,6 +278,7 @@ class MainActivity : AppCompatActivity() {
         tablet?.destroy()
         a11yHide?.destroy()
         vpnHide?.destroy()
+        interconnect?.destroy()
         wallpaper?.onDestroy()
         super.onDestroy()
     }

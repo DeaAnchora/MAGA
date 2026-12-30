@@ -9,6 +9,7 @@ import io.maga.hyperos.a11yhide.AccessibilityHideStore
 import io.maga.hyperos.assistant.AssistantShortcutStore
 import io.maga.hyperos.assistant.needsOmniSettings
 import io.maga.hyperos.dualwallpaper.DualWallpaperStore
+import io.maga.hyperos.interconnect.InterconnectStore
 import io.maga.hyperos.lockclock.LockscreenClockStore
 import io.maga.hyperos.vpnhide.VpnHideStore
 import io.maga.hyperos.pageblur.*
@@ -17,7 +18,7 @@ import io.maga.hyperos.notif.NotifPriorityStore.*
 
 internal object BackupStorage {
     private fun notifications(c:Context)=MagaConfigBackup.Notifications(SecurePrefs.on(c,PIN),SecurePrefs.on(c,IMPORTANCE),SecurePrefs.pins(c))
-    @JvmStatic fun export(c:Context,bar:ConfigModel,version:String,time:Long)=MagaConfigBackup.encode(bar,PageBlurStore.read(c),notifications(c),version,time,ToolboxThemeStore.read(c),StatusBarClusterStore.read(c),DualWallpaperStore.read(c),LockscreenClockStore.read(c),AssistantShortcutStore.read(c),AccessibilityHideStore.read(c),VpnHideStore.read(c))
+    @JvmStatic fun export(c:Context,bar:ConfigModel,version:String,time:Long)=MagaConfigBackup.encode(bar,PageBlurStore.read(c),notifications(c),version,time,ToolboxThemeStore.read(c),StatusBarClusterStore.read(c),DualWallpaperStore.read(c),LockscreenClockStore.read(c),AssistantShortcutStore.read(c),AccessibilityHideStore.read(c),VpnHideStore.read(c),InterconnectStore.read(c))
     private fun write(c:Context,n:MagaConfigBackup.Notifications):Boolean = SecurePrefs.put(c,LIST,encode(n.pins)) &&
         SecurePrefs.put(c,PIN,if(n.pinEnabled)"1" else "0") && SecurePrefs.put(c,IMPORTANCE,if(n.importanceEnabled)"1" else "0")
     @JvmStatic fun apply(c:Context,backup:MagaConfigBackup.Snapshot,mode:ConfigBackup.ImportMode):Boolean {
@@ -39,7 +40,10 @@ internal object BackupStorage {
         val a11yHide = previousA11yHide?.let { backup.accessibilityHideToApply(mode, it) }
         val previousVpnHide = backup.vpnHide?.let { VpnHideStore.read(c) }
         val vpnHide = previousVpnHide?.let { backup.vpnHideToApply(mode, it) }
+        val interconnect = backup.interconnectToApply(mode)
+        val previousInterconnect = interconnect?.let { InterconnectStore.read(c) }
         fun rollback() {
+            previousInterconnect?.let { runCatching { InterconnectStore.write(c, it) } }
             previousVpnHide?.let { runCatching { VpnHideStore.write(c, it) } }
             previousA11yHide?.let { runCatching { AccessibilityHideStore.write(c, it) } }
             previousAssistant?.let { runCatching { AssistantShortcutStore.write(c, it) } }
@@ -55,6 +59,7 @@ internal object BackupStorage {
             if (assistant != null && !AssistantShortcutStore.write(c, assistant)) { rollback(); return false }
             if (a11yHide != null && !AccessibilityHideStore.write(c, a11yHide)) { rollback(); return false }
             if (vpnHide != null && !VpnHideStore.write(c, vpnHide)) { rollback(); return false }
+            if (interconnect != null && !InterconnectStore.write(c, interconnect)) { rollback(); return false }
             if(!write(c,result) || !ConfigStore.write(c,next)){rollback();return false}
         }catch(e:RuntimeException){rollback();throw e}
         if (assistant != null && needsOmniSettings(assistant)) {

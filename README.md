@@ -1,8 +1,8 @@
 # MAGA — Make Android Great Again
 
-面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.6.1 (10)`。
+面向小米 HyperOS 的一体化 LSPosed 增强模块，包名 `io.maga.hyperos`，版本 `1.7.0 (11)`。
 
-本版在 `1.5.0` 基础上对 **「无障碍状态隐匿」** 进行 Android 17 ART 防内联与三层纵深加固（新增 `IAccessibilityManager$Stub.onTransact` 外层 Binder 拦截、`AccessibilityUserState` / `UiAutomationManager` 内层兜底、`XposedBridge.deoptimizeMethod` 全链路去优化，以及 `AccessibilityWindowManager` / `PackageManager` / `SettingsProvider` 全通道补齐），并新增 **「VPN 状态隐匿」** 模块（纯 `system_server` 服务端屏蔽 `ConnectivityService` / `VpnManagerService` VPN 标志，零进程注入）。现已覆盖桌面分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面增强、小白条优化、默认助理与识屏唤醒、通知优先级修复、状态栏信号电量合体、工具箱配色统一、无障碍状态隐匿与 VPN 状态隐匿十一大功能。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
+本版新增第十二大模块 **「跨区互联与风险解除」**：集成原生 ARM64 虚表动态修补库 `libmaga_interconnect.so` 与多进程 Java/DEX 协同 Hook，无需硬编码偏移即可打通 HyperOS 国行与国际版之间的小米互联互通、妙享桌面及小米互传碰一碰，并提供独立可控的 **「禁用 MiTrustService 风险检测」** 开关以解除解锁/Root 设备的妙享投屏限制。现已覆盖桌面分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面增强、小白条优化、默认助理与识屏唤醒、通知优先级修复、状态栏信号电量合体、工具箱配色统一、无障碍状态隐匿、VPN 状态隐匿与跨区互联与风险解除十二大功能。通过「模块 / 工具 / 关于」三个页面管理功能、检查运行环境和备份配置。
 
 - **主模块**：Android 14（API 34）及以上，LSPosed API 82+（兼容 LSPosed 1.9 / 1.10 与 2.x，不依赖已废弃的 `xposedsharedprefs`）。
 - **平板桌面增强**：另需 ARM64、Android 15（API 35）及以上、KernelSU 和支持 API 3 的 Zygisk Next。配套模块针对 HyperOS 4 Pad 的系统桌面 `com.miui.home` 版本 `801030343`，不作为其他功能的前置条件。
@@ -12,9 +12,10 @@
 | 设备 | 系统 | Android | 系统桌面版本 |
 | --- | --- | --- | --- |
 | Xiaomi 17 Pro Max | HyperOS 4（`OS4.0.8.0.XPBCNXM`） | 17 | — |
+| Xiaomi 14 | HyperOS 4 国际版（`OS4.0.2.0.XNCMIXM`） | 17 | — |
 | Xiaomi Pad | HyperOS 4（`OS4.0.4.0.XAOCNXM`） | 17 | `801030343` |
 
-桌面分页模糊、状态栏信号电量合体、工具箱配色统一、默认助理与识屏唤醒（含超级小爱后台精简）及无障碍状态隐匿已在上述手机或平板上实机验证；横竖屏独立壁纸、平板锁屏时钟位置与平板桌面增强已在 HyperOS 4 平板上实机验证。不同 ROM 和系统应用版本的私有接口可能有差异，升级前请备份配置。
+桌面分页模糊、状态栏信号电量合体、工具箱配色统一、默认助理与识屏唤醒（含超级小爱后台精简）、无障碍状态隐匿、VPN 状态隐匿及跨区互联与风险解除已在上述国行/国际版手机、平板与国行 Windows 电脑跨端实机验证；横竖屏独立壁纸、平板锁屏时钟位置与平板桌面增强已在 HyperOS 4 平板上实机验证。不同 ROM 和系统应用版本的私有接口可能有差异，升级前请备份配置。
 
 ## 作用域与功能
 
@@ -31,6 +32,7 @@
 | 默认助理与识屏唤醒 | `android` | 拦截电源键 0.5 秒长按、小白条长按与双击手势，改唤默认数字助理（如 Gemini）或 Google 圈选搜索，自动修复国行 `voice_interaction_service` 漂移，并提供可逆的一键超级小爱后台精简与默认助理护航。 |
 | 无障碍状态隐匿 | `android` | 纯系统框架服务端按应用屏蔽无障碍服务、`UiAutomation` 标志、窗口连接、包查询与 `Settings.Secure` 无障碍键值，并针对 Android 17 ART 内联提供三层防线与 `deoptimizeMethod` 加固。 |
 | VPN 状态隐匿 | `android` | 纯系统框架服务端按应用屏蔽 `ConnectivityService` / `VpnManagerService` 中的 `TRANSPORT_VPN` 与活跃 VPN 状态查询，无需向目标应用注入代码。 |
+| 跨区互联与风险解除 | `com.xiaomi.mi_connect_service`、`com.milink.service`、`com.xiaomi.mirror`、`com.miui.mishare.connectivity`、`com.xiaomi.trustservice` | 通过 ARM64 原生 `libmicontinuity.so` 虚表修补与多进程 Java/DEX 拦截解除国行/国际版小米互联互通与互传碰一碰限制，并独立提供禁用 `MiTrustService` 风险检测。 |
 | 模块自检 | `io.maga.hyperos` | 检测 MAGA 自身的 LSPosed 激活状态。 |
 
 ### 桌面分页模糊
@@ -111,6 +113,19 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 - **纯 `system_server` 服务端隐匿（零进程注入）**：仅复用 `android`（系统框架）作用域，拦截 `ConnectivityService` 与 `VpnManagerService`，按调用方 UID 清除 `NetworkCapabilities` 中的 `TRANSPORT_VPN` 并补回 `NET_CAPABILITY_NOT_VPN`、隐藏底层 VPN 网络与连接信息，且不干扰实际网络路由。
 - **能力边界提示**：对于直接读取底层 `/proc/net/dev`、`/proc/net/route` 或 `netlink` 枚举 `tun0` 虚拟网卡的深度检测应用，建议搭配无 `tun0` 的内核级透明代理模块 [HyperTProxy](https://github.com/DeaAnchora/HyperTProxy) 使用。
 
+### 跨区互联与风险解除
+
+面向国行与国际版（Global / EEA 等）HyperOS 设备之间需要互相发现、跨端互联、妙享桌面投屏及小米互传碰一碰的场景，包含两个相互独立的开关，默认关闭：
+
+- **跨区小米互联互通（含小米互传碰一碰）**：
+  - **ARM64 原生虚表动态修补**：模块内置 16 KB 对齐、无 STL 依赖的 `libmaga_interconnect.so`，仅在 `com.xiaomi.mi_connect_service` 主进程加载，通过 ELF/RTTI 自动定位并修补 `libmicontinuity.so` 中 `DeviceModuleImpl`、`DeviceInfoImpl`、`MiDeviceBase` 三张虚表的 `GetBuildRegion()`（保持 `GetDeviceRegion()` 原值不变，兼容 Clang Machine Outliner 尾调用优化），避免硬编码偏移随 ROM 升级失效。
+  - **多进程 Java 与 DEX 协同拦截**：在 `com.xiaomi.mi_connect_service`、`com.milink.service`、`com.xiaomi.mirror` 与 `com.miui.mishare.connectivity` 同步处理 `ro.miui.build.region`、`DevRepoNative.getStringProperty`、`addServiceInfo` 的 `skuOpen` 标志位、`NfcTransportReceiver` 及动态 DEX 扫描定位的 `MIShareGlobal` 碰一碰白名单；支持「自动翻转 / 伪装国行 (`cn`) / 伪装国际 (`global`)」三种模式，并可独立开关互传碰一碰放行。
+  - **部署建议**：跨区设备间只需在**单侧**开启跨区互联（通常在国际版设备上开启自动翻转伪装为 `cn`），请勿在国行与国际版两端同时开启翻转；若国行对端设备此前已运行过互联服务，其 `com.xiaomi.mirror` 内存缓存可能残留旧地区判定结果，强停一次对端 `com.xiaomi.mirror` 或重启对端设备即可立即显示。
+- **禁用 MiTrustService 风险检测（国行 / 国际版通用）**：
+  - 在 `com.xiaomi.trustservice` 服务端建立 `IMiDeviceStatusService$Stub.onTransact` + `remoteService.onBind` 双层拦截，并在 `com.xiaomi.mirror` 与 `com.milink.service` 客户端提供 DEX 扫描兜底，将设备风险等级 `1`（高风险）映射为 `4`（安全），不触碰生物识别、密钥库或支付认证服务。
+  - **解锁设备双向投屏建议**：国际版设备开启「跨区小米互联互通」+「禁用 MiTrustService 风险检测」；已解锁的国行设备保持跨区开关关闭、仅开启「禁用 MiTrustService 风险检测」，即可双向使用妙享桌面与投屏。
+- **状态自检与一键重载**：面板提供本机真实 `ro.miui.build.region` 展示、5 个目标进程实时回执（含原生 `vtable` 修补计数与 `trustL1` 命中状态）以及一键强停互联与信任服务按钮。
+
 ## 安装与使用
 
 ### 从独立模块迁移
@@ -119,8 +134,8 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 ### 主模块（LSPosed）
 
-1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.6.1-release.apk`。
-2. 在 LSPosed 中启用 **MAGA**，勾选上表所列推荐作用域，重启设备。
+1. 从 [Releases](https://github.com/DeaAnchora/MAGA/releases) 下载并安装 `MAGA-v1.7.0-release.apk`。
+2. 在 LSPosed 中启用 **MAGA**，勾选上表所列推荐作用域（如需使用跨区互联与风险解除，须勾选 `com.xiaomi.mi_connect_service`、`com.milink.service`、`com.xiaomi.mirror`、`com.miui.mishare.connectivity`、`com.xiaomi.trustservice`），重启设备。
 3. 在「模块」页检查激活状态与权限。需要写入系统设置时，可通过 Root 授权，或执行 `adb shell pm grant io.maga.hyperos android.permission.WRITE_SECURE_SETTINGS`。
 4. 进入相应功能页启用所需选项。若分页模糊未收到滑动信号，可在页面内开启滑动信号、重启小米壁纸并检查回执。通知功能开启后，请重新进入系统通知设置页。
 
@@ -132,9 +147,9 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 
 ## 配置与备份
 
-「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸分页模糊配置，`dualWallpaper` 保存横竖屏壁纸参数（不含图片文件），`lockscreenClock` 保存平板锁屏时钟偏移配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表，`toolboxTheme` 保存工具箱材质模式与普通侧边栏同步开关，`statusBarCluster` 保存状态栏合体的开关、样式和调节参数，`assistantShortcut` 保存默认助理与识屏唤醒及小爱后台精简开关，`accessibilityHide` 保存无障碍状态隐匿开关、策略与目标应用名单，`vpnHide` 保存 VPN 状态隐匿开关与目标应用名单。
+「工具」页通过系统文件选择器导出或导入 JSON（`format: MAGA`、`version: 1`，上限 2 MiB）。`pageBlur` 保存壁纸分页模糊配置，`dualWallpaper` 保存横竖屏壁纸参数（不含图片文件），`lockscreenClock` 保存平板锁屏时钟偏移配置，`hyperBar` 包含小白条策略与平板桌面选项，`notifPriority` 保存通知开关及置顶应用列表，`toolboxTheme` 保存工具箱材质模式与普通侧边栏同步开关，`statusBarCluster` 保存状态栏合体的开关、样式和调节参数，`assistantShortcut` 保存默认助理与识屏唤醒及小爱后台精简开关，`accessibilityHide` 保存无障碍状态隐匿开关、策略与目标应用名单，`vpnHide` 保存 VPN 状态隐匿开关与目标应用名单，`interconnect` 保存跨区互联与 MiTrustService 风险解除开关及地区模式。
 
-- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，合并置顶应用、无障碍隐匿与 VPN 隐匿应用名单。横竖屏壁纸参数、锁屏时钟位置、工具箱、状态栏合体与默认助理配置仅在「覆盖」且备份包含对应段时更新；缺少对应段时保留本地配置（覆盖导入横竖屏壁纸参数时会保留本地已导入的图片版本）。
+- 导入前可预览内容。「覆盖」替换对应配置；「合并」保留本地壁纸与全局开关，补充手动策略，按时间更新扫描记录，合并置顶应用、无障碍隐匿与 VPN 隐匿应用名单。横竖屏壁纸参数、锁屏时钟位置、工具箱、状态栏合体、默认助理与跨区互联配置仅在「覆盖」且备份包含对应段时更新；缺少对应段时保留本地配置（覆盖导入横竖屏壁纸参数时会保留本地已导入的图片版本）。
 - 旧版 `HyperBarOpt` 备份支持封装格式和裸配置，不替换壁纸与通知配置。
 - 备份不包含系统通知渠道对象。导入不会批量改写渠道重要程度。
 
@@ -151,14 +166,15 @@ WMS 与 HYOS 均使用协议 v2。升级主模块时，请同时更新配套模�
 | `Settings.Global`：`maga_assistant_shortcut` | 默认助理与识屏唤醒配置（JSON） |
 | `Settings.Global`：`maga_a11y_hide_config` | 无障碍状态隐匿开关、策略与目标应用名单（JSON） |
 | `Settings.Global`：`maga_vpn_hide_config` | VPN 状态隐匿开关与目标应用名单（JSON） |
+| `Settings.Global`：`maga_interconnect_config` | 跨区互联模式、互传碰一碰与 MiTrustService 风险解除配置（JSON） |
 
 ## 工程结构与构建
 
-主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`dualwallpaper/`、`lockclock/`、`home/`、`notif/`、`toolbox/`、`statusbar/`、`assistant/`、`a11yhide/`、`vpnhide/` 分别实现壁纸分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面、通知、工具箱配色统一、状态栏信号电量合体、默认助理与识屏唤醒、无障碍状态隐匿及 VPN 状态隐匿；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
+主模块源码位于 `app/src/main/java/io/maga/hyperos/`。`ui/` 管理功能注册与页面，`pageblur/`、`dualwallpaper/`、`lockclock/`、`home/`、`notif/`、`toolbox/`、`statusbar/`、`assistant/`、`a11yhide/`、`vpnhide/`、`interconnect/` 分别实现壁纸分页模糊、横竖屏独立壁纸、平板锁屏时钟位置、平板桌面、通知、工具箱配色统一、状态栏信号电量合体、默认助理与识屏唤醒、无障碍状态隐匿、VPN 状态隐匿及跨区互联与风险解除；`core/`、`detect/`、`scan/`、`tile/` 负责配置、检测、扫描与磁贴。LSPosed 统一入口为 `xposed/MagaHookEntry`。跨区互联的 ARM64 原生修补库位于 `app/src/main/cpp/interconnect/`；平板原生代码和安装模板分别位于 `hyos-home/src/`、`hyos-home/module/`。
 
 ### APK 与单元测试
 
-准备 JDK 17 和 Android SDK 35，设置 `JAVA_HOME`、`ANDROID_HOME`。项目使用 AGP 8.6.1、Kotlin 1.9.24。在仓库根目录执行：
+准备 JDK 17、Android SDK 35、NDK `27.3.13750724` 与 CMake `3.22.1`，设置 `JAVA_HOME`、`ANDROID_HOME`。项目使用 AGP 8.6.1、Kotlin 1.9.24。在仓库根目录执行：
 
 ```powershell
 .\gradlew.bat clean :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
@@ -186,6 +202,6 @@ APK 输出到 `app/build/outputs/apk/`。Xposed API 82 仅用于编译。生产�
 2. 如已安装平板配套模块，先在平板桌面页面重置选项，再在 KernelSU 中停用或卸载 MAGA Home HYOS。
 3. 在 LSPosed 中停用 MAGA，重启设备。确认无需保留配置后再卸载应用。
 
-## 许可
+## 许可与致谢
 
-[DeaAnchora/MAGA](https://github.com/DeaAnchora/MAGA) · [MIT License](LICENSE)。原桌面分页模糊 v1.4 与 HyperBarOpt v1.1.3 的源码及单元测试已并入本仓库。
+[DeaAnchora/MAGA](https://github.com/DeaAnchora/MAGA) · [MIT License](LICENSE)。原桌面分页模糊 v1.4 与 HyperBarOpt v1.1.3 的源码及单元测试已并入本仓库。跨区小米互联的 HyperOS 4 `libmicontinuity.so` RTTI 虚表识别思路参考了开源项目 [KOWX712/interconnectivity-unlocker](https://github.com/KOWX712/interconnectivity-unlocker)（MIT License）。

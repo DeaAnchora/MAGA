@@ -8,7 +8,7 @@ class FeatureRegistryTest {
     private val defaults = FeatureRegistry.features
 
     @Test fun registersOnlyRealModulesWithIconsAndScopes() {
-        assertEquals(listOf("wallpaper_blur", "dual_wallpaper", "lockscreen_clock", "tablet_home", "toolbox_theme", "hyper_bar", "assistant_shortcut", "notif_priority", "statusbar_cluster", "a11y_hide", "vpn_hide"), defaults.map { it.id })
+        assertEquals(listOf("wallpaper_blur", "dual_wallpaper", "lockscreen_clock", "tablet_home", "toolbox_theme", "hyper_bar", "assistant_shortcut", "notif_priority", "statusbar_cluster", "a11y_hide", "vpn_hide", "interconnect"), defaults.map { it.id })
         assertTrue(defaults.all { it.iconRes != 0 && it.scopes.isNotEmpty() })
     }
 
@@ -89,8 +89,27 @@ class FeatureRegistryTest {
             assertEquals(FeatureCategory.SYSTEM_PRIVACY, entry.category)
             assertEquals(listOf("android"), entry.scopes)
         }
-        for (shared in listOf("隐匿", "银行", "防检测", "系统与隐私")) {
+        for (shared in listOf("隐匿", "银行", "防检测")) {
             assertEquals(listOf(FeatureRegistry.A11Y_HIDE, FeatureRegistry.VPN_HIDE), matches(shared).map { it.id })
+        }
+        assertEquals(
+            listOf(FeatureRegistry.A11Y_HIDE, FeatureRegistry.VPN_HIDE, FeatureRegistry.INTERCONNECT),
+            matches("系统与隐私").map { it.id },
+        )
+    }
+    @Test fun interconnectSearchAndScope() {
+        val expectedScopes = listOf(
+            "com.xiaomi.mi_connect_service",
+            "com.milink.service",
+            "com.xiaomi.mirror",
+            "com.miui.mishare.connectivity",
+            "com.xiaomi.trustservice",
+        )
+        for (query in listOf("跨区互联", "互联互通", "小米互传", "碰一碰", "妙享桌面", "MiShare", "MiLink", "MiTrustService", "风险解除", "interconnect", "com.xiaomi.trustservice")) {
+            val entry = matches(query).single()
+            assertEquals(FeatureRegistry.INTERCONNECT, entry.id)
+            assertEquals(FeatureCategory.SYSTEM_PRIVACY, entry.category)
+            assertEquals(expectedScopes, entry.scopes)
         }
     }
     private fun matches(query: String) = FeatureRegistry.filterAndGroup(defaults, query).flatMap { it.features }

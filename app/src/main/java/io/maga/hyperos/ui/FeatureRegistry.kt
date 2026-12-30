@@ -35,6 +35,7 @@ object FeatureRegistry {
     const val STATUSBAR_CLUSTER = "statusbar_cluster"
     const val A11Y_HIDE = "a11y_hide"
     const val VPN_HIDE = "vpn_hide"
+    const val INTERCONNECT = "interconnect"
 
     val features = listOf(
         FeatureDescriptor(WALLPAPER_BLUR, FeatureCategory.DESKTOP_VISUAL, "桌面分页模糊",
@@ -73,6 +74,16 @@ object FeatureRegistry {
             "在系统框架层向指定应用隐藏 VPN 与 tun0 网络状态",
             listOf("VPN", "代理", "隐匿", "tun0", "Clash", "ConnectivityManager", "银行", "防检测", "系统框架"),
             listOf("android"), R.drawable.ic_mod_vpn_hide),
+        FeatureDescriptor(INTERCONNECT, FeatureCategory.SYSTEM_PRIVACY, "跨区互联与风险解除",
+            "解除小米互联互通跨区限制、互传碰一碰与 MiTrustService 风险拦截",
+            listOf("跨区互联", "互联互通", "小米互传", "碰一碰", "妙享桌面", "投屏", "MiShare", "MiLink", "MiTrustService", "风险解除", "interconnect"),
+            listOf(
+                "com.xiaomi.mi_connect_service",
+                "com.milink.service",
+                "com.xiaomi.mirror",
+                "com.miui.mishare.connectivity",
+                "com.xiaomi.trustservice",
+            ), R.drawable.ic_mod_interconnect),
     )
 
     fun byId(id: String?) = features.firstOrNull { it.id == id }

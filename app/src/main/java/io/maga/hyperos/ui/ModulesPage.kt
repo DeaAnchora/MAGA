@@ -216,6 +216,10 @@ internal class ModulesPage(
                 }
                 Live(status, vpn.summaryText())
             }.getOrNull(),
+            FeatureRegistry.INTERCONNECT to runCatching {
+                val ic = io.maga.hyperos.interconnect.InterconnectStore.read(context)
+                Live(if (ic.anyEnabled()) Status.ON else Status.OFF, ic.summaryText())
+            }.getOrNull(),
         ))
     }
 

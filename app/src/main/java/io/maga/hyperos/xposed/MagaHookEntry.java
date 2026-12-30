@@ -2,19 +2,32 @@ package io.maga.hyperos.xposed;
 
 
 import de.robv.android.xposed.IXposedHookLoadPackage;
+import de.robv.android.xposed.IXposedHookZygoteInit;
 import de.robv.android.xposed.XC_MethodReplacement;
 import de.robv.android.xposed.XposedBridge;
 import de.robv.android.xposed.callbacks.XC_LoadPackage;
 
-public final class MagaHookEntry implements IXposedHookLoadPackage {
+public final class MagaHookEntry implements IXposedHookLoadPackage, IXposedHookZygoteInit {
+    public static volatile String MODULE_PATH = "";
     private interface Task { void run() throws Throwable; }
     private static final java.util.Set<String> installed=java.util.concurrent.ConcurrentHashMap.newKeySet();
     private static void attach(String name, Task task) {
         if(!installed.add(name)) return;
         try { task.run(); } catch(Throwable e){ Reflect.log("MAGA/"+name,e); }
     }
+    @Override public void initZygote(IXposedHookZygoteInit.StartupParam startupParam) {
+        if (startupParam != null && startupParam.modulePath != null) {
+            MODULE_PATH = startupParam.modulePath;
+        }
+    }
     @Override public void handleLoadPackage(XC_LoadPackage.LoadPackageParam p) {
         ClassLoader cl=p.classLoader;
+        if (io.maga.hyperos.interconnect.InterconnectHooks.isTargetPackage(p.packageName)) {
+            String proc = p.processName != null ? p.processName : p.packageName;
+            attach("interconnect:" + p.packageName + ":" + proc,
+                    () -> io.maga.hyperos.interconnect.InterconnectHooks.handleLoadPackage(p, MODULE_PATH));
+            return;
+        }
         if ("com.miui.securitycenter".equals(p.packageName)) {
             if ("com.miui.securitycenter:ui".equals(p.processName))
                 attach("toolbox-theme", () -> new io.maga.hyperos.toolbox.ToolboxThemeHooks(cl));

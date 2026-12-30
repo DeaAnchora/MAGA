@@ -254,6 +254,33 @@ class MagaConfigBackupTest {
         reject { it.put("vpnHide", config.toJson().put("packages", org.json.JSONArray().put("bad pkg"))) }
         reject { it.put("vpnHide", config.toJson().apply { remove("debug") }) }
     }
+    @Test fun interconnectRoundTripApplyModesAndLegacy() {
+        val incoming = io.maga.hyperos.interconnect.InterconnectConfig(
+            regionUnlockEnabled = true,
+            regionTargetMode = "cn",
+            mishareTapUnlockEnabled = true,
+            disableTrustRiskEnabled = true,
+            debug = true,
+        )
+        val parsed = MagaConfigBackup.parse(MagaConfigBackup.encode(bar, page, n, "1.7.0", 10L, interconnect = incoming))
+        assertEquals(incoming.normalized(), parsed.interconnect)
+        assertTrue(parsed.description().contains(incoming.summaryText()))
+        assertEquals(incoming.normalized(), parsed.interconnectToApply(ConfigBackup.ImportMode.REPLACE))
+        assertNull(parsed.interconnectToApply(ConfigBackup.ImportMode.MERGE_KEEP_LOCAL))
+        // Legacy backups without interconnect leave local settings untouched.
+        assertNull(MagaConfigBackup.parse(file()).interconnect)
+        assertNull(MagaConfigBackup.parse(file()).interconnectToApply(ConfigBackup.ImportMode.REPLACE))
+        assertNull(MagaConfigBackup.parse(bar.toJson()).interconnect)
+    }
+    @Test fun rejectsInvalidInterconnectSection() {
+        val config = io.maga.hyperos.interconnect.InterconnectConfig.DEFAULT
+        reject { it.put("interconnect", JSONObject.NULL) }
+        reject { it.put("interconnect", config.toJson().put("regionUnlockEnabled", "true")) }
+        reject { it.put("interconnect", config.toJson().put("regionTargetMode", "eu")) }
+        reject { it.put("interconnect", config.toJson().put("mishareTapUnlockEnabled", 1)) }
+        reject { it.put("interconnect", config.toJson().put("disableTrustRiskEnabled", "false")) }
+        reject { it.put("interconnect", config.toJson().apply { remove("debug") }) }
+    }
     private fun file()=MagaConfigBackup.encode(bar,page,n,"1.0.0",123L)
     private fun reject(change:(JSONObject)->Unit){val obj=JSONObject(file());change(obj);assertThrows(IllegalArgumentException::class.java){MagaConfigBackup.parse(obj.toString())}}
     @Test fun allSectionsRoundTrip(){val parsed=MagaConfigBackup.parse("\uFEFF"+file());assertEquals(page,parsed.page);assertEquals(n,parsed.notifications);assertEquals(bar.toJson(),parsed.config().toJson());assertEquals(123L,parsed.exportedAt())}

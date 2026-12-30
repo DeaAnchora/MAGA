@@ -101,9 +101,21 @@ internal class ToolsPage(
         }, 4)
         ui.stack(this, ui.note("Android ${Build.VERSION.RELEASE}（API ${Build.VERSION.SDK_INT}）\n${Build.MANUFACTURER} ${Build.MODEL} · ${Build.DEVICE}"), 12)
         ui.stack(this, ui.heading("推荐 LSPosed 作用域", 15), 14)
-        val labels = listOf("系统框架", "系统界面", "小米壁纸", "系统设置", "MAGA（可选自检）")
-        host.resources.getStringArray(R.array.xposed_scope).forEachIndexed { i, pkg ->
-            ui.stack(this, ui.note("${labels.getOrElse(i) { pkg }} · $pkg", 13), 5)
+        val labels = mapOf(
+            "android" to "系统框架",
+            "com.android.systemui" to "系统界面",
+            "com.miui.miwallpaper" to "小米壁纸",
+            "com.android.settings" to "系统设置",
+            "io.maga.hyperos" to "MAGA（可选自检）",
+            "com.miui.securitycenter" to "安全中心（工具箱）",
+            "com.xiaomi.mi_connect_service" to "小米互联通信服务",
+            "com.milink.service" to "互联互通服务（MiLink）",
+            "com.xiaomi.mirror" to "妙享桌面（Mirror）",
+            "com.miui.mishare.connectivity" to "小米互传",
+            "com.xiaomi.trustservice" to "小米信任服务（MiTrustService）",
+        )
+        host.resources.getStringArray(R.array.xposed_scope).forEach { pkg ->
+            ui.stack(this, ui.note("${labels[pkg] ?: pkg} · $pkg", 13), 5)
         }
     }
 
